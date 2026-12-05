@@ -60,4 +60,17 @@ describe('GameContext reducer', () => {
     expect(next.stats.itemsMined).toBe(initialState.stats.itemsMined + 3);
     expect(next.log[0]?.key).toBe('log.battleRewards');
   });
+
+  it('applies a hazard by stopping the dig and removing lost cargo', () => {
+    const mining = { ...initialState, isMining: true, inventory: { coal: 3, diamond: 1 } };
+
+    const next = gameReducer(mining, {
+      type: 'HAZARD',
+      payload: { hazard: { id: 'eruption', emoji: '🌋' }, lost: { coal: 2, diamond: 1 } },
+    });
+
+    expect(next.isMining).toBe(false);
+    expect(next.inventory).toEqual({ coal: 1 });
+    expect(next.log[0]?.key).toBe('log.hazardHit');
+  });
 });
