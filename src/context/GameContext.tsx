@@ -30,6 +30,7 @@ import {
   type Recipe,
 } from '../data/gameData';
 import type { BattleReward } from '../data/battleData';
+import { rollHazard, type HazardOutcome } from '../data/hazardData';
 
 export interface LogEntry {
   key: string;
@@ -132,6 +133,7 @@ type GameAction =
   | { type: 'MINE_START' }
   | { type: 'MINE_COMPLETE'; payload: { itemId: string; amount: number } }
   | { type: 'MINE_FAIL' }
+  | { type: 'HAZARD'; payload: HazardOutcome }
   | { type: 'TRAVEL_START'; payload: string }
   | { type: 'TRAVEL_COMPLETE'; payload: string }
   | { type: 'CRAFT'; payload: Recipe }
@@ -196,6 +198,30 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         isMining: false,
         log: appendLog(state.log, 'log.nothingFound', 'warning'),
       };
+
+    case 'HAZARD': {
+      const { hazard, lost } = action.payload;
+      // The roll used the inventory from when the dig started; the player may
+      // have crafted since, so only destroy what is still in the hold.
+      let inv = state.inventory;
+      const destroyed: string[] = [];
+      for (const [itemId, amount] of Object.entries(lost)) {
+        const actual = Math.min(amount, getItemCount(inv, itemId));
+        if (actual === 0) continue;
+        inv = removeFromInventory(inv, itemId, actual) ?? inv;
+        destroyed.push(`${actual}x ${ITEMS[itemId].emoji}`);
+      }
+      const lostSummary = destroyed.join(', ');
+      const hazardParams = { emoji: hazard.emoji, hazardId: hazard.id };
+      return {
+        ...state,
+        isMining: false,
+        inventory: inv,
+        log: lostSummary
+          ? appendLog(state.log, 'log.hazardHit', 'error', { ...hazardParams, items: lostSummary })
+          : appendLog(state.log, 'log.hazardNoLoss', 'error', hazardParams),
+      };
+    }
 
     case 'TRAVEL_START':
       return { ...state, isTraveling: true, travelTarget: action.payload };
@@ -437,6 +463,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const cooldown = hasElectricPickaxe ? ELECTRIC_PICKAXE_COOLDOWN_MS : MINE_COOLDOWN_MS;
 
     mineTimeoutRef.current = setTimeout(() => {
+      const hazard = rollHazard(planet.id, planet.dangerLevel, state.equipment, state.inventory);
+      if (hazard) {
+        dispatch({ type: 'HAZARD', payload: hazard });
+        return;
+      }
+
       const roll = Math.random();
       if (roll < MINE_FAIL_CHANCE && !hasScanner) {
         dispatch({ type: 'MINE_FAIL' });
@@ -461,7 +493,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const amount = calculateMineAmount({ hasDrill, hasElectricPickaxe, hasPickaxe });
       dispatch({ type: 'MINE_COMPLETE', payload: { itemId: chosen, amount } });
     }, cooldown);
-  }, [state.isMining, state.isTraveling, state.currentPlanet, state.equipment]);
+  }, [state.isMining, state.isTraveling, state.currentPlanet, state.equipment, state.inventory]);
 
   const travel = useCallback((planetId: string) => {
     if (state.isTraveling || state.isMining) return;

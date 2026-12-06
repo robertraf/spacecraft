@@ -20,6 +20,7 @@
     "drilling": "Drilling...",
     "boring": "Boring...",
     "danger": "Danger: {{level}}/5",
+    "hazardRisk": "{{emoji}} {{name}} risk: {{chance}}% per dig",
     "availableResources": "Available resources:"
   },
   "starMap": {
@@ -107,7 +108,9 @@
     "unequipped": "Unequipped {{emoji}} {{name}}",
     "discarded": "Discarded {{amount}}x {{name}}",
     "nothing": "Nothing!",
-    "battleRewards": "Battle rewards: {{items}}"
+    "battleRewards": "Battle rewards: {{items}}",
+    "hazardHit": "{{emoji}} {{name}}! Your haul is gone and you lost cargo: {{items}}",
+    "hazardNoLoss": "{{emoji}} {{name}}! Your haul is gone, but your cargo is safe."
   },
   "battle": {
     "title": "Space Invaders",
@@ -156,12 +159,12 @@
     "space-pickaxe": { "name": "Space Pickaxe", "effect": "Doubles resources when mining" },
     "scanner": { "name": "Scanner", "effect": "Reveals rare items" },
     "jetpack": { "name": "Jetpack", "effect": "Travel faster between planets" },
-    "shield-gen": { "name": "Shield Generator", "effect": "Protects on dangerous planets" },
+    "shield-gen": { "name": "Shield Generator", "effect": "Halves the chance of planet hazards" },
     "electric-pickaxe": { "name": "Electric Pickaxe", "effect": "Mines fast with electric drill effect" },
     "quantum-drill": { "name": "Quantum Drill", "effect": "Triples resources and finds secret items" },
     "warp-drive": { "name": "Warp Drive", "effect": "Instant travel between planets" },
     "solar-crown": { "name": "Solar Crown", "effect": "Artifact: radiant helm for your avatar" },
-    "titan-armor": { "name": "Titan Armor", "effect": "Artifact: reinforced cosmic armor" },
+    "titan-armor": { "name": "Titan Armor", "effect": "Artifact: halves the cargo lost to hazards" },
     "nebula-cape": { "name": "Nebula Cape", "effect": "Artifact: stellar cape woven from nebula fibers" },
     "ion-aura": { "name": "Ion Aura", "effect": "Artifact: charged aura around your avatar" }
   },
@@ -171,5 +174,12 @@
     "glacius": { "name": "Glacius", "description": "Frozen planet with energy crystals under the ice." },
     "verdantis": { "name": "Verdantis", "description": "Alien jungle full of organic materials." },
     "nebulon": { "name": "Nebulon", "description": "Abandoned space station with ancient technology." }
+  },
+  "hazards": {
+    "quake": { "name": "Quake" },
+    "eruption": { "name": "Eruption" },
+    "blizzard": { "name": "Blizzard" },
+    "spores": { "name": "Toxic spores" },
+    "void-rift": { "name": "Void rift" }
   }
 }

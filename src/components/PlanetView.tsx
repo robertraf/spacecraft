@@ -11,6 +11,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ITEMS } from '../data/gameData';
+import { PLANET_HAZARDS, hazardChance } from '../data/hazardData';
 import { useGame } from '../context/useGame';
 import { useHaptics } from '../hooks/useHaptics';
 import { useSound } from '../hooks/useSound';
@@ -51,6 +52,15 @@ export default function PlanetView() {
         });
         sound.mineSuccess();
         haptics.mineSuccess();
+        setTimeout(() => setMineResult(null), 1000);
+      } else if (latest.key === 'log.hazardHit' || latest.key === 'log.hazardNoLoss') {
+        const params = latest.params!;
+        setMineResult({
+          text: `${params.emoji} ${t(`hazards.${params.hazardId}.name`)}!`,
+          type: 'fail',
+        });
+        sound.mineFail();
+        haptics.mineFail();
         setTimeout(() => setMineResult(null), 1000);
       } else if (latest.type === 'warning' && latest.key === 'log.nothingFound') {
         setMineResult({ text: t('log.nothing'), type: 'fail' });
@@ -93,6 +103,9 @@ export default function PlanetView() {
 
     mine();
   };
+
+  const hazard = PLANET_HAZARDS[currentPlanet.id];
+  const hazardPercent = Math.round(hazardChance(currentPlanet.dangerLevel, equipment) * 100);
 
   const isElectricMining = isMining && (hasElectricPickaxe || hasDrill);
 
@@ -147,6 +160,15 @@ export default function PlanetView() {
         <div className="danger-level">
           {'⚠️'.repeat(currentPlanet.dangerLevel)}
           <span> {t('planet.danger', { level: currentPlanet.dangerLevel })}</span>
+          {hazard && (
+            <div className="hazard-info">
+              {t('planet.hazardRisk', {
+                emoji: hazard.emoji,
+                name: t(`hazards.${hazard.id}.name`),
+                chance: hazardPercent,
+              })}
+            </div>
+          )}
         </div>
       </div>
 

@@ -131,6 +131,11 @@
   color: var(--warning);
 }
 
+.hazard-info {
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+
 /* ===== MINE BUTTON ===== */
 .mine-button {
   width: 100%;

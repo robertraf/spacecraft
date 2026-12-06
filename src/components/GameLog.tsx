@@ -23,6 +23,9 @@ function LogMessage({ entry }: { entry: LogEntry }) {
   if ('planetId' in params) {
     resolvedParams.name = t(`planets.${params.planetId}.name`);
   }
+  if ('hazardId' in params) {
+    resolvedParams.name = t(`hazards.${params.hazardId}.name`);
+  }
 
   return <>{t(entry.key, resolvedParams)}</>;
 }

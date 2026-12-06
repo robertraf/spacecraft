@@ -20,6 +20,7 @@
     "drilling": "Taladrando...",
     "boring": "Perforando...",
     "danger": "Peligro: {{level}}/5",
+    "hazardRisk": "Riesgo de {{emoji}} {{name}}: {{chance}}% por excavación",
     "availableResources": "Recursos disponibles:"
   },
   "starMap": {
@@ -107,7 +108,9 @@
     "unequipped": "Desequipaste {{emoji}} {{name}}",
     "discarded": "Descartaste {{amount}}x {{name}}",
     "nothing": "¡Nada!",
-    "battleRewards": "Recompensas de batalla: {{items}}"
+    "battleRewards": "Recompensas de batalla: {{items}}",
+    "hazardHit": "{{emoji}} ¡{{name}}! Perdiste lo minado y parte de tu carga: {{items}}",
+    "hazardNoLoss": "{{emoji}} ¡{{name}}! Perdiste lo minado, pero tu carga está a salvo."
   },
   "battle": {
     "title": "Space Invaders",
@@ -156,12 +159,12 @@
     "space-pickaxe": { "name": "Pico Espacial", "effect": "Duplica recursos al minar" },
     "scanner": { "name": "Escáner", "effect": "Revela items raros" },
     "jetpack": { "name": "Jetpack", "effect": "Viaja más rápido entre planetas" },
-    "shield-gen": { "name": "Generador de Escudo", "effect": "Protege en planetas peligrosos" },
+    "shield-gen": { "name": "Generador de Escudo", "effect": "Reduce a la mitad la probabilidad de peligros planetarios" },
     "electric-pickaxe": { "name": "Pico Eléctrico", "effect": "Mina rápido con efecto de taladro eléctrico" },
     "quantum-drill": { "name": "Taladro Cuántico", "effect": "Triplica recursos y encuentra items secretos" },
     "warp-drive": { "name": "Motor Warp", "effect": "Viaje instantáneo entre planetas" },
     "solar-crown": { "name": "Corona Solar", "effect": "Artefacto: casco radiante para tu avatar" },
-    "titan-armor": { "name": "Armadura Titán", "effect": "Artefacto: armadura cósmica reforzada" },
+    "titan-armor": { "name": "Armadura Titán", "effect": "Artefacto: reduce a la mitad la carga perdida por peligros" },
     "nebula-cape": { "name": "Capa Nebular", "effect": "Artefacto: capa estelar tejida con fibras de nebulosa" },
     "ion-aura": { "name": "Aura Iónica", "effect": "Artefacto: aura cargada alrededor de tu avatar" }
   },
@@ -171,5 +174,12 @@
     "glacius": { "name": "Glacius", "description": "Planeta helado con cristales energéticos bajo el hielo." },
     "verdantis": { "name": "Verdantis", "description": "Selva alienígena llena de materiales orgánicos." },
     "nebulon": { "name": "Nebulón", "description": "Estación espacial abandonada con tecnología antigua." }
+  },
+  "hazards": {
+    "quake": { "name": "Terremoto" },
+    "eruption": { "name": "Erupción" },
+    "blizzard": { "name": "Ventisca" },
+    "spores": { "name": "Esporas tóxicas" },
+    "void-rift": { "name": "Grieta del vacío" }
   }
 }
