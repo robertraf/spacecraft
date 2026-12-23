@@ -1,0 +1,81 @@
+/**
+ * @fileoverview On-screen stick and buttons. Dragging anywhere else looks around.
+ *
+ * @module TouchControls
+ */
+
+import { useRef, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { HoldButton, Input } from './engine/input';
+import type { HudStore } from './Hud';
+
+const STICK_RANGE = 46;
+
+interface TouchControlsProps {
+  store: HudStore;
+  getInput: () => Input | null;
+}
+
+export default function TouchControls({ store, getInput }: TouchControlsProps) {
+  const { t } = useTranslation();
+  const phase = useSyncExternalStore(store.subscribe, () => store.get()?.phase);
+  const knob = useRef<HTMLDivElement>(null);
+  const origin = useRef<{ id: number; x: number; y: number } | null>(null);
+
+  const moveStick = (x: number, y: number) => {
+    const length = Math.hypot(x, y);
+    const scale = length > STICK_RANGE ? STICK_RANGE / length : 1;
+    if (knob.current) knob.current.style.transform = `translate(${x * scale}px, ${y * scale}px)`;
+    const input = getInput();
+    if (!input) return;
+    input.stick.x = (x * scale) / STICK_RANGE;
+    input.stick.y = (-y * scale) / STICK_RANGE;
+  };
+
+  const release = (event: React.PointerEvent) => {
+    if (origin.current?.id !== event.pointerId) return;
+    origin.current = null;
+    moveStick(0, 0);
+  };
+
+  const holdProps = (button: HoldButton) => ({
+    onPointerDown: (event: React.PointerEvent) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      getInput()?.hold(button, true);
+    },
+    onPointerUp: () => getInput()?.hold(button, false),
+    onPointerCancel: () => getInput()?.hold(button, false),
+  });
+
+  // The ship flies itself through takeoffs, landings and jumps.
+  if (phase !== 'surface' && phase !== 'space') return null;
+
+  return (
+    <div className="touch-controls">
+      <div
+        className="touch-stick"
+        onPointerDown={event => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          origin.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        }}
+        onPointerMove={event => {
+          if (origin.current?.id !== event.pointerId) return;
+          moveStick(event.clientX - origin.current.x, event.clientY - origin.current.y);
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+      >
+        <div ref={knob} />
+      </div>
+      <div className="touch-buttons">
+        <button {...holdProps('boost')}>{t('world.touch.boost')}</button>
+        {phase === 'surface' && (
+          <>
+            <button {...holdProps('jump')}>{t('world.touch.jump')}</button>
+            <button className="primary" {...holdProps('dig')}>{t('world.touch.dig')}</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

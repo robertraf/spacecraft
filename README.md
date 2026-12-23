@@ -1,6 +1,6 @@
 # SpaceCraft 🚀
 
-A browser-based space exploration and crafting game built with React. Mine resources across multiple planets, craft powerful tools and equipment, and unlock the secrets of the galaxy.
+A first-person 3D space exploration and crafting game for the browser, built with React and three.js. Mine resources across multiple planets, craft powerful tools and equipment, and unlock the secrets of the galaxy.
 
 ## Gameplay Overview
 
@@ -10,6 +10,28 @@ SpaceCraft follows a simple but deep loop:
 2. **Travel** to new planets to find different materials
 3. **Craft** tools and equipment using gathered resources
 4. **Upgrade** your gear to mine faster and discover rarer items
+
+## First-Person Mode
+
+Walk on each planet, mine the deposits you find, board your ship and fly it to the next world.
+
+| Action | Keyboard and mouse |
+|--------|--------------------|
+| Move / accelerate | `W` `A` `S` `D` |
+| Look / steer the ship | Mouse |
+| Mine | Hold left click |
+| Jump, then hold for the jetpack | `Space` |
+| Run / boost | `Shift` |
+| Board the ship / land | `E` |
+| Warp jump (needs the Warp Drive) | `F` |
+| Inventory / crafting / battle | `I` / `C` / `B` |
+
+Phones get an on-screen stick and buttons. The previous tabbed interface is still there as **classic mode**, and browsers without WebGL 2 use it automatically.
+
+- Terrain is endless and the same for everyone: `src/world/terrain.ts` and `deposits.ts` are pure functions of position.
+- Rare resources get likelier the further you walk from the ship.
+- `src/world/engine/` holds the three.js engine. It never touches saved state: it asks the game to dig or arrive, and `GameContext` keeps the rules.
+- Models, textures and audio live in `public/assets/`. Their generators are in `tools/assets-3d/` and `tools/assets-audio/`.
 
 ## Features
 
@@ -62,6 +84,7 @@ Raw Resources → Basic Materials → Intermediate Materials → Tools & Equipme
 
 | Technology | Purpose |
 |------------|---------|
+| **three.js** | First-person world, ship and space flight |
 | **React 19** | UI framework with hooks-based state management |
 | **Vite** | Dev server and production bundler |
 | **Convex** | Serverless backend (database + real-time sync) |

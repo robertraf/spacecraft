@@ -158,7 +158,7 @@
     "bio-gel": { "name": "Bio-Gel" },
     "space-pickaxe": { "name": "Pico Espacial", "effect": "Duplica recursos al minar" },
     "scanner": { "name": "Escáner", "effect": "Revela items raros" },
-    "jetpack": { "name": "Jetpack", "effect": "Viaja más rápido entre planetas" },
+    "jetpack": { "name": "Jetpack", "effect": "Vuela en la superficie y viaja más rápido entre planetas" },
     "shield-gen": { "name": "Generador de Escudo", "effect": "Reduce a la mitad la probabilidad de peligros planetarios" },
     "electric-pickaxe": { "name": "Pico Eléctrico", "effect": "Mina rápido con efecto de taladro eléctrico" },
     "quantum-drill": { "name": "Taladro Cuántico", "effect": "Triplica recursos y encuentra items secretos" },
@@ -181,5 +181,61 @@
     "blizzard": { "name": "Ventisca" },
     "spores": { "name": "Esporas tóxicas" },
     "void-rift": { "name": "Grieta del vacío" }
+  },
+  "world": {
+    "loading": "Preparando el aterrizaje...",
+    "tagline": "Pisa otros mundos. Mina lo que encuentres. Vuela al siguiente.",
+    "start": "Iniciar descenso",
+    "resume": "Continuar",
+    "paused": "En pausa",
+    "classic": "Modo clásico",
+    "enter3d": "Jugar en 3D",
+    "close": "Cerrar",
+    "mute": "Silenciar",
+    "unmute": "Activar sonido",
+    "ship": "Nave",
+    "cargo": "Carga",
+    "fuel": "Jetpack",
+    "speed": "Velocidad",
+    "board": "Subir a la nave y despegar",
+    "land": "Aterrizar en {{planet}}",
+    "warp": "Salto warp a {{planet}}",
+    "cargoFull": "Carga llena. Craftea o descarta algo.",
+    "charges": "{{count}} de {{max}}",
+    "dig": "Mantén pulsado para minar",
+    "phase": {
+      "descent": "Descenso a {{planet}}",
+      "ascent": "Despegue",
+      "entry": "Entrada atmosférica",
+      "warp": "Salto warp",
+      "space": "Espacio profundo"
+    },
+    "hint": {
+      "firstDeposit": "Acércate a una veta y mantén pulsado para minarla.",
+      "takeOff": "Explora más lejos para hallar recursos raros, o vuelve a la nave y despega.",
+      "fly": "Apunta a un planeta, acelera y usa el impulso.",
+      "craft": "Ya puedes fabricar algo. Abre la mesa de crafteo."
+    },
+    "controls": {
+      "title": "Controles",
+      "move": "Moverse / acelerar",
+      "look": "Mirar / girar la nave",
+      "dig": "Minar",
+      "jump": "Saltar y jetpack",
+      "boost": "Correr / impulso",
+      "interact": "Subir a la nave / aterrizar",
+      "warp": "Salto warp",
+      "panels": "Inventario / crafteo / batalla",
+      "mouse": "Ratón",
+      "click": "Clic",
+      "space": "Espacio",
+      "shift": "Mayús",
+      "touch": "Joystick izquierdo para moverte, arrastra a la derecha para mirar."
+    },
+    "touch": {
+      "dig": "Minar",
+      "jump": "Saltar",
+      "boost": "Impulso"
+    }
   }
 }
