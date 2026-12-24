@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS, PLANETS, pickResource } from '../data/gameData';
 import { BIOMES, DEPOSIT_LOOKS } from './biomes';
 import { DEPOSIT_CELL, depositInCell, rareBonusAt } from './deposits';
-import { TERRAIN_CELL, groundHeight, latticeHeight } from './terrain';
+import { TERRAIN_CELL, groundHeight, isFresh, latticeHeight, scrollGrid } from './terrain';
 
 function depositsAround(planetId: string, radius: number, hasScanner = false) {
   const planet = PLANETS.find(p => p.id === planetId)!;
@@ -23,6 +23,32 @@ describe('world data', () => {
       for (const resource of planet.resources) expect(DEPOSIT_LOOKS[resource]).toBeDefined();
     }
   });
+});
+
+describe('scrolling a grid', () => {
+  const size = 9;
+  const valueAt = (x: number, z: number, part: number) => x * 100 + z * 10 + part;
+  const fill = (grid: Float32Array, originX: number, originZ: number, wanted: (x: number, z: number) => boolean) => {
+    for (let z = 0; z < size; z++) {
+      for (let x = 0; x < size; x++) {
+        if (!wanted(x, z)) continue;
+        for (let part = 0; part < 2; part++) grid[(z * size + x) * 2 + part] = valueAt(originX + x, originZ + z, part);
+      }
+    }
+  };
+
+  it.each([[3, 0], [-3, 0], [0, 3], [0, -3], [3, -3], [-3, 3], [-2, -5], [9, 0], [0, -20]])(
+    'by %i, %i and filling the fresh cells equals building it from scratch',
+    (dx, dz) => {
+      const scrolled = new Float32Array(size * size * 2);
+      const rebuilt = new Float32Array(size * size * 2);
+      fill(scrolled, 0, 0, () => true);
+      scrollGrid(scrolled, size, 2, dx, dz);
+      fill(scrolled, dx, dz, (x, z) => isFresh(size, x, z, dx, dz));
+      fill(rebuilt, dx, dz, () => true);
+      expect(scrolled).toEqual(rebuilt);
+    },
+  );
 });
 
 describe('terrain', () => {

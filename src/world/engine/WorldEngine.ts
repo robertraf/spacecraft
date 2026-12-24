@@ -12,7 +12,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { PLANETS, mineCooldown } from '../../data/gameData';
 import { DEPOSIT_LOOKS } from '../biomes';
@@ -20,6 +19,7 @@ import { Assets } from './assets';
 import { AudioEngine } from './AudioEngine';
 import { Input } from './input';
 import { Markers } from './markers';
+import { ScenePass } from './ScenePass';
 import { SpaceScene, THRUSTER_BONUS } from './SpaceScene';
 import { SurfaceScene, type DepositView } from './SurfaceScene';
 
@@ -90,6 +90,9 @@ const ENTRY_S = 2.2;
 const WARP_S = 2.4;
 const HUD_INTERVAL_S = 0.1;
 
+/** Time between pictures while a panel covers the view. */
+const COVERED_INTERVAL_S = 0.1;
+
 type ToolName = 'tool-basic' | 'tool-pickaxe' | 'tool-electric' | 'tool-quantum';
 
 interface Tool {
@@ -113,7 +116,7 @@ export class WorldEngine {
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
-  private readonly renderPass: RenderPass;
+  private readonly scenePass: ScenePass;
   private readonly bloom: UnrealBloomPass;
   private readonly camera = new THREE.PerspectiveCamera(SURFACE_FOV, 1, 0.05, 1000);
   private readonly assets = new Assets();
@@ -162,6 +165,8 @@ export class WorldEngine {
   private lastFrame = 0;
   private time = 0;
   private hudClock = 0;
+  private covered = false;
+  private pictureClock = 0;
   private pixelRatio: number;
   private slowTime = 0;
 
@@ -178,12 +183,13 @@ export class WorldEngine {
     this.markers = new Markers(options.container.ownerDocument);
     options.container.append(this.renderer.domElement, this.markers.element, this.fader);
 
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.composer = new EffectComposer(this.renderer, target);
-    this.renderPass = new RenderPass(new THREE.Scene(), this.camera);
+    // Dense screens hide jagged edges by themselves, and have four times the pixels to pay for.
+    this.scenePass = new ScenePass(this.camera, this.pixelRatio >= 2 ? 2 : 4);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 1);
     this.bloom.enabled = !options.touch;
-    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.scenePass);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
@@ -222,6 +228,11 @@ export class WorldEngine {
     if (planetId === this.planetId) return;
     this.planetId = planetId;
     void this.loadSurface(planetId);
+  }
+
+  /** Behind a panel the world keeps going, but is drawn less often to save power. */
+  setCovered(covered: boolean): void {
+    this.covered = covered;
   }
 
   setLoadout(loadout: Loadout): void {
@@ -289,6 +300,8 @@ export class WorldEngine {
     this.surface?.dispose();
     this.space?.dispose();
     this.assets.dispose();
+    this.scenePass.dispose();
+    this.bloom.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -339,7 +352,7 @@ export class WorldEngine {
 
   private show(scene: THREE.Scene, far: number, near: number): void {
     scene.add(this.camera);
-    this.renderPass.scene = scene;
+    this.scenePass.scene = scene;
     this.camera.far = far;
     this.camera.near = near;
     this.camera.updateProjectionMatrix();
@@ -430,7 +443,11 @@ export class WorldEngine {
     this.updateLoops();
     this.markers.end();
 
-    this.composer.render(dt);
+    this.pictureClock -= elapsed;
+    if (!this.covered || this.pictureClock <= 0) {
+      this.pictureClock = COVERED_INTERVAL_S;
+      this.composer.render(dt);
+    }
 
     this.hudClock -= dt;
     if (this.hudClock <= 0) {
@@ -832,7 +849,7 @@ export class WorldEngine {
   // -------------------------------------------------------------------------
 
   private updateSurfaceWorld(dt: number): void {
-    if (!this.surface || this.renderPass.scene !== this.surface.scene) return;
+    if (!this.surface || this.scenePass.scene !== this.surface.scene) return;
     this.surface.update(
       dt,
       this.time,

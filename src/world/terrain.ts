@@ -52,6 +52,29 @@ export function latticeHeight(biome: Biome, x: number, z: number): number {
   return height * blend + 0.4 * (1 - blend);
 }
 
+/**
+ * Scrolls a square grid in place, so that cell (x, z) receives what was at
+ * (x + dx, z + dz). Cells with no source keep stale values: see {@link isFresh}.
+ */
+export function scrollGrid(grid: Float32Array, size: number, stride: number, dx: number, dz: number): void {
+  const columns = size - Math.abs(dx);
+  const rows = size - Math.abs(dz);
+  if (columns <= 0 || rows <= 0) return;
+  const to = Math.max(0, -dx);
+  const from = Math.max(0, dx);
+  for (let i = 0; i < rows; i++) {
+    // Rows move in the order that never overwrites one still to be read.
+    const z = dz >= 0 ? i : size - 1 - i;
+    const source = ((z + dz) * size + from) * stride;
+    grid.copyWithin((z * size + to) * stride, source, source + columns * stride);
+  }
+}
+
+/** Whether a cell had no source in the same scroll, and must be filled in. */
+export function isFresh(size: number, x: number, z: number, dx: number, dz: number): boolean {
+  return x + dx < 0 || x + dx >= size || z + dz < 0 || z + dz >= size;
+}
+
 /** Ground height anywhere, following the same triangles that are drawn. */
 export function groundHeight(biome: Biome, x: number, z: number): number {
   const ix = Math.floor(x / TERRAIN_CELL);

@@ -10,12 +10,15 @@ import { ITEMS, PLANETS, type Planet } from '../../data/gameData';
 import { BIOMES, DEPOSIT_LOOKS, type Biome, type DepositModel } from '../biomes';
 import { DEPOSIT_CELL, DEPOSIT_RESPAWN_MS, depositInCell, depositKey, type Deposit } from '../deposits';
 import { hash } from '../noise';
-import { TERRAIN_CELL, groundHeight, latticeHeight } from '../terrain';
+import { TERRAIN_CELL, groundHeight, isFresh, latticeHeight, scrollGrid } from '../terrain';
 import { bakedMesh, disposeTree, type Assets } from './assets';
 import { Beam, Chips, Drift } from './effects';
 
 const TERRAIN_SEGMENTS = 224;
 const TERRAIN_SHIFT = TERRAIN_CELL * 20;
+const TERRAIN_ROW = TERRAIN_SEGMENTS + 1;
+/** One extra sample on every side gives border vertices correct normals. */
+const HEIGHT_ROW = TERRAIN_ROW + 2;
 const DEPOSIT_VIEW_CELLS = 6;
 const SHADOW_RANGE = 48;
 
@@ -67,6 +70,8 @@ export class SurfaceScene {
   private readonly sky = new THREE.Group();
   private readonly drift: Drift;
   private readonly terrain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly heights = new Float32Array(HEIGHT_ROW ** 2);
+  private terrainCenter: { x: number; z: number } | null = null;
   private readonly liquid: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
   private readonly props: Props[] = [];
   private readonly oreMaterials = new Map<string, THREE.MeshStandardMaterial>();
@@ -347,13 +352,13 @@ export class SurfaceScene {
   // -------------------------------------------------------------------------
 
   private buildTerrain(ground: THREE.Texture | null) {
-    const count = (TERRAIN_SEGMENTS + 1) ** 2;
+    const count = TERRAIN_ROW ** 2;
     const geometry = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]] as const) {
       geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size));
     }
     const index: number[] = [];
-    const row = TERRAIN_SEGMENTS + 1;
+    const row = TERRAIN_ROW;
     for (let z = 0; z < TERRAIN_SEGMENTS; z++) {
       for (let x = 0; x < TERRAIN_SEGMENTS; x++) {
         const i = z * row + x;
@@ -380,7 +385,6 @@ export class SurfaceScene {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
-    mesh.userData.center = null;
     this.scene.add(mesh);
     return mesh;
   }
@@ -388,24 +392,30 @@ export class SurfaceScene {
   private followTerrain(player: THREE.Vector3): void {
     const cx = Math.round(player.x / TERRAIN_SHIFT) * TERRAIN_SHIFT;
     const cz = Math.round(player.z / TERRAIN_SHIFT) * TERRAIN_SHIFT;
-    const key = `${cx},${cz}`;
-    if (this.terrain.userData.center === key) return;
-    this.terrain.userData.center = key;
+    const previous = this.terrainCenter;
+    if (previous?.x === cx && previous.z === cz) return;
+    this.terrainCenter = { x: cx, z: cz };
 
-    const { biome } = this;
-    const row = TERRAIN_SEGMENTS + 1;
-    // One extra sample on every side gives border vertices correct normals.
-    const wide = row + 2;
-    const heights = new Float32Array(wide * wide);
+    const { biome, heights } = this;
+    const row = TERRAIN_ROW;
+    const wide = HEIGHT_ROW;
+    // Most of the ground is still in view, so only the new strips are computed.
+    const dx = previous ? (cx - previous.x) / TERRAIN_CELL : wide;
+    const dz = previous ? (cz - previous.z) / TERRAIN_CELL : wide;
+    scrollGrid(heights, wide, 1, dx, dz);
     const startX = cx - (TERRAIN_SEGMENTS / 2) * TERRAIN_CELL;
     const startZ = cz - (TERRAIN_SEGMENTS / 2) * TERRAIN_CELL;
     for (let z = 0; z < wide; z++) {
       for (let x = 0; x < wide; x++) {
+        if (!isFresh(wide, x, z, dx, dz)) continue;
         heights[z * wide + x] = latticeHeight(biome, startX + (x - 1) * TERRAIN_CELL, startZ + (z - 1) * TERRAIN_CELL);
       }
     }
 
     const { position, normal, color, uv } = this.terrain.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    for (const attribute of [position, normal, color, uv]) {
+      scrollGrid(attribute.array as Float32Array, row, attribute.itemSize, dx, dz);
+    }
     const low = new THREE.Color(biome.tint.low);
     const high = new THREE.Color(biome.tint.high);
     const steep = new THREE.Color(biome.tint.steep);
@@ -413,6 +423,7 @@ export class SurfaceScene {
     const n = new THREE.Vector3();
     for (let z = 0; z < row; z++) {
       for (let x = 0; x < row; x++) {
+        if (!isFresh(row, x, z, dx, dz)) continue;
         const i = z * row + x;
         const h = (z + 1) * wide + x + 1;
         const worldX = startX + x * TERRAIN_CELL;

@@ -145,6 +145,10 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     engine.current?.input.setActive(active);
   }, [active]);
 
+  useEffect(() => {
+    engine.current?.setCovered(panel !== null);
+  }, [panel]);
+
   const openPanel = useCallback((id: PanelId) => {
     engine.current?.audio.play('ui-open', { volume: 0.6 });
     engine.current?.input.freeMouse();
