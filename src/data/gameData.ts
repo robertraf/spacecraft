@@ -175,6 +175,36 @@ export function isEquippableItem(itemId: string): boolean {
   return type === 'tool' || type === 'equipment' || type === 'artifact';
 }
 
+/** How long one dig takes with the given equipment (ms). */
+export function mineCooldown(equipment: string[]): number {
+  return equipment.includes('electric-pickaxe') ? ELECTRIC_PICKAXE_COOLDOWN_MS : MINE_COOLDOWN_MS;
+}
+
+/**
+ * Picks one of a planet's resources, weighted by rarity.
+ *
+ * @param options.rareBonus Multiplies the weight of rare resources.
+ * @param options.roll Value in [0, 1) that decides the pick.
+ */
+export function pickResource(
+  resources: string[],
+  options: { hasScanner: boolean; rareBonus?: number; roll: number },
+): string {
+  const weights = resources.map(id => {
+    const rarity = ITEMS[id].rarity;
+    if (rarity === 'rare') {
+      return (options.hasScanner ? RARE_WEIGHT_WITH_SCANNER : RARE_WEIGHT) * (options.rareBonus ?? 1);
+    }
+    return rarity === 'uncommon' ? UNCOMMON_WEIGHT : COMMON_WEIGHT;
+  });
+  let rest = options.roll * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < resources.length; i++) {
+    rest -= weights[i];
+    if (rest <= 0) return resources[i];
+  }
+  return resources[0];
+}
+
 // ---------------------------------------------------------------------------
 // Crafting recipes
 // ---------------------------------------------------------------------------

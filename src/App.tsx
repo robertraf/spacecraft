@@ -2,12 +2,13 @@
  * @fileoverview Root component of the SpaceCraft application.
  *
  * Handles automatic anonymous authentication with Convex Auth,
- * tab navigation, and the overall game layout structure.
+ * the choice between the first-person world and the classic tabbed view,
+ * and the classic layout.
  *
  * @module App
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConvexAuth } from 'convex/react';
 import { useAuthActions } from '@convex-dev/auth/react';
@@ -21,7 +22,10 @@ import SpaceInvaders from './components/SpaceInvaders';
 import GameLog from './components/GameLog';
 import AuthUpgrade from './components/AuthUpgrade';
 import { useHaptics } from './hooks/useHaptics';
+import { loadViewMode, saveViewMode, supportsWorld, type ViewMode } from './world/viewMode';
 import './App.css';
+
+const World3D = lazy(() => import('./world/World3D'));
 
 interface Tab {
   id: string;
@@ -38,7 +42,7 @@ const TABS: Tab[] = [
   { id: 'craft', labelKey: 'tabs.craft', emoji: '🔧', component: CraftingTable },
 ];
 
-function GameUI() {
+function ClassicUI({ onEnterWorld }: { onEnterWorld: (() => void) | null }) {
   const { t } = useTranslation();
   const { stats } = useGame();
   const [activeTab, setActiveTab] = useState('planet');
@@ -55,6 +59,11 @@ function GameUI() {
           </div>
           <AuthUpgrade />
         </div>
+        {onEnterWorld && (
+          <button className="enter-world-btn" onClick={onEnterWorld}>
+            🧑‍🚀 {t('world.enter3d')}
+          </button>
+        )}
         <div className="stats-bar">
           <div className="stat-item">
             <span className="stat-value">⛏️ {stats.itemsMined}</span>
@@ -89,6 +98,25 @@ function GameUI() {
         ))}
       </nav>
     </div>
+  );
+}
+
+function GameUI() {
+  const [canUseWorld] = useState(supportsWorld);
+  const [mode, setMode] = useState<ViewMode>(loadViewMode);
+
+  const changeMode = (next: ViewMode) => {
+    saveViewMode(next);
+    setMode(next);
+  };
+
+  if (!canUseWorld || mode === 'classic') {
+    return <ClassicUI onEnterWorld={canUseWorld ? () => changeMode('world') : null} />;
+  }
+  return (
+    <Suspense fallback={<LoadingScreen />}>
+      <World3D onLeave={() => changeMode('classic')} />
+    </Suspense>
   );
 }
 

@@ -1,0 +1,269 @@
+/**
+ * @fileoverview First-person mode. Connects the 3D engine to the game state
+ * and lays the title screen, HUD, pause menu and panels over it.
+ *
+ * @module World3D
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { INVENTORY_SIZE } from '../data/gameData';
+import type { LogEntry } from '../context/GameContext';
+import { useGame } from '../context/useGame';
+import { useHaptics } from '../hooks/useHaptics';
+import AuthUpgrade from '../components/AuthUpgrade';
+import CraftingTable from '../components/CraftingTable';
+import { LogMessage } from '../components/GameLog';
+import Inventory from '../components/Inventory';
+import SpaceInvaders from '../components/SpaceInvaders';
+import { WorldEngine, type DigResult } from './engine/WorldEngine';
+import Hud, { HudStore } from './Hud';
+import TouchControls from './TouchControls';
+import './world.css';
+
+type PanelId = 'inventory' | 'craft' | 'battle';
+
+const PANELS: { id: PanelId; key: string; code: string; emoji: string; labelKey: string; component: React.ComponentType }[] = [
+  { id: 'inventory', key: 'I', code: 'KeyI', emoji: '🎒', labelKey: 'tabs.inventory', component: Inventory },
+  { id: 'craft', key: 'C', code: 'KeyC', emoji: '🔧', labelKey: 'tabs.craft', component: CraftingTable },
+  { id: 'battle', key: 'B', code: 'KeyB', emoji: '👾', labelKey: 'tabs.battle', component: SpaceInvaders },
+];
+
+const TOAST_MS = 4500;
+const MAX_TOASTS = 4;
+
+const CONTROLS = [
+  ['move', ['W', 'A', 'S', 'D']],
+  ['look', ['mouse']],
+  ['dig', ['click']],
+  ['jump', ['space']],
+  ['boost', ['shift']],
+  ['interact', ['E']],
+  ['warp', ['F']],
+  ['panels', ['I', 'C', 'B']],
+] as const;
+const NAMED_KEYS = new Set<string>(['mouse', 'click', 'space', 'shift']);
+
+/** What a log entry means for a dig, or null when it is about something else. */
+function digResult(entry: LogEntry): DigResult | null {
+  switch (entry.key) {
+    case 'log.mined':
+      return { type: 'mined', resourceId: String(entry.params?.itemId) };
+    case 'log.nothingFound':
+      return { type: 'empty' };
+    case 'log.inventoryFull':
+      return { type: 'full' };
+    case 'log.hazardHit':
+    case 'log.hazardNoLoss':
+      return { type: 'hazard', hazardId: String(entry.params?.hazardId) };
+    default:
+      return null;
+  }
+}
+
+export default function World3D({ onLeave }: { onLeave: () => void }) {
+  const game = useGame();
+  const { currentPlanet, equipment, inventory, isMining, isTraveling, isLoaded, log } = game;
+  const { t } = useTranslation();
+  const haptics = useHaptics();
+
+  const container = useRef<HTMLDivElement>(null);
+  const engine = useRef<WorldEngine | null>(null);
+  const [hudStore] = useState(() => new HudStore());
+  const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  const [started, setStarted] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [toasts, setToasts] = useState<{ id: number; entry: LogEntry }[]>([]);
+  const toastId = useRef(0);
+
+  const addToast = useCallback((entry: LogEntry) => {
+    const id = ++toastId.current;
+    setToasts(current => [...current, { id, entry }].slice(-MAX_TOASTS));
+    setTimeout(() => setToasts(current => current.filter(toast => toast.id !== id)), TOAST_MS);
+  }, []);
+
+  // The engine outlives renders, so it reaches the latest game through a ref.
+  const latest = useRef({ game, t, haptics, addToast });
+  useEffect(() => {
+    latest.current = { game, t, haptics, addToast };
+  });
+
+  useEffect(() => {
+    const world = new WorldEngine({
+      container: container.current!,
+      planetId: latest.current.game.currentPlanet.id,
+      touch,
+      planetLabel: id => latest.current.t(`planets.${id}.name`),
+      itemLabel: id => latest.current.t(`items.${id}.name`),
+      shipLabel: () => latest.current.t('world.ship'),
+      onHud: hudStore.set,
+      onDig: resourceId => {
+        latest.current.haptics.mine();
+        latest.current.game.mine(resourceId);
+      },
+      onCargoFull: () => latest.current.addToast({ key: 'world.cargoFull', type: 'warning' }),
+      onLand: planetId => latest.current.game.arrive(planetId),
+      onLockChange: setLocked,
+    });
+    engine.current = world;
+    setMuted(world.audio.muted);
+    if (import.meta.env.DEV) Object.assign(window, { __world: world });
+    return () => {
+      engine.current = null;
+      world.dispose();
+    };
+  }, [hudStore, touch]);
+
+  // A trip started in classic mode finishes on its own; wait for it to land.
+  useEffect(() => {
+    if (!isTraveling) engine.current?.syncPlanet(currentPlanet.id);
+  }, [currentPlanet.id, isTraveling]);
+
+  const cargo = Object.values(inventory).reduce((sum, n) => sum + n, 0);
+  useEffect(() => {
+    engine.current?.setLoadout({ equipment, isMining, isCargoFull: cargo >= INVENTORY_SIZE });
+  }, [equipment, isMining, cargo]);
+
+  const previousLog = useRef(log);
+  useEffect(() => {
+    if (previousLog.current === log) return;
+    previousLog.current = log;
+    const entry = log[0];
+    if (!entry) return;
+    addToast(entry);
+    const result = digResult(entry);
+    if (!result) return;
+    engine.current?.reportDig(result);
+    if (result.type === 'mined') haptics.mineSuccess();
+    else haptics.mineFail();
+  }, [log, addToast, haptics]);
+
+  const active = started && panel === null && (locked || touch);
+  useEffect(() => {
+    engine.current?.input.setActive(active);
+  }, [active]);
+
+  useEffect(() => {
+    engine.current?.setCovered(panel !== null);
+  }, [panel]);
+
+  const openPanel = useCallback((id: PanelId) => {
+    engine.current?.audio.play('ui-open', { volume: 0.6 });
+    engine.current?.input.freeMouse();
+    setPanel(id);
+  }, []);
+
+  const resume = useCallback(() => {
+    setPanel(null);
+    engine.current?.input.capture(touch);
+  }, [touch]);
+
+  const closePanel = useCallback(() => {
+    engine.current?.audio.play('ui-close', { volume: 0.6 });
+    resume();
+  }, [resume]);
+
+  useEffect(() => {
+    if (!started) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.target instanceof HTMLInputElement) return;
+      const wanted = PANELS.find(p => p.code === event.code);
+      if (event.code === 'Escape' && panel) closePanel();
+      else if (wanted && wanted.id === panel) closePanel();
+      // A battle keeps running until it is closed on purpose.
+      else if (wanted && panel !== 'battle') openPanel(wanted.id);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [started, panel, openPanel, closePanel]);
+
+  const start = () => {
+    setStarted(true);
+    engine.current?.start();
+    engine.current?.input.capture(touch);
+  };
+
+  const toggleMute = () => {
+    engine.current?.audio.setMuted(!muted);
+    setMuted(!muted);
+  };
+
+  const showMenu = !started || (!panel && !active);
+  const openedPanel = PANELS.find(p => p.id === panel);
+  const Panel = openedPanel?.component;
+
+  return (
+    <div className="world">
+      <div className="world-view" ref={container} />
+
+      {started && (
+        <>
+          {!showMenu && !panel && (
+            <Hud
+              store={hudStore}
+              touch={touch}
+              onInteract={() => engine.current?.input.trigger('interact')}
+              onWarp={() => engine.current?.input.trigger('warp')}
+            />
+          )}
+          {touch && active && <TouchControls store={hudStore} getInput={() => engine.current?.input ?? null} />}
+          <div className="world-toasts" role="status">
+            {toasts.map(({ id, entry }) => (
+              <div key={id} className={`world-toast ${entry.type}`}>
+                <LogMessage entry={entry} />
+              </div>
+            ))}
+          </div>
+          <nav className="world-nav">
+            {PANELS.map(p => (
+              <button key={p.id} onClick={() => (panel === p.id ? closePanel() : openPanel(p.id))} aria-pressed={panel === p.id}>
+                <span aria-hidden>{p.emoji}</span>
+                {touch ? <span className="sr-only">{t(p.labelKey)}</span> : <>{t(p.labelKey)} <kbd>{p.key}</kbd></>}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
+
+      {showMenu && (
+        <div className={`world-menu ${started ? 'paused' : ''}`}>
+          <div className="world-menu-top">
+            <AuthUpgrade />
+            <button onClick={toggleMute}>{muted ? `🔇 ${t('world.unmute')}` : `🔊 ${t('world.mute')}`}</button>
+            <button onClick={onLeave}>{t('world.classic')}</button>
+          </div>
+          <div className="world-menu-main">
+            <h1>{started ? t('world.paused') : t('app.title')}</h1>
+            {!started && <p>{t('world.tagline')}</p>}
+            <button className="world-start" onClick={started ? resume : start} disabled={!isLoaded}>
+              {!isLoaded ? t('world.loading') : started ? t('world.resume') : t('world.start')}
+            </button>
+          </div>
+          {touch ? (
+            <p className="world-touch-help">{t('world.controls.touch')}</p>
+          ) : (
+            <dl className="world-controls" aria-label={t('world.controls.title')}>
+              {CONTROLS.map(([action, keys]) => (
+                <div key={action}>
+                  <dt>{keys.map(key => <kbd key={key}>{NAMED_KEYS.has(key) ? t(`world.controls.${key}`) : key}</kbd>)}</dt>
+                  <dd>{t(`world.controls.${action}`)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+
+      {Panel && (
+        <div className="world-panel" onClick={event => event.target === event.currentTarget && closePanel()}>
+          <section aria-label={t(openedPanel.labelKey)}>
+            <button className="world-panel-close" onClick={closePanel} aria-label={t('world.close')}>✕</button>
+            <Panel />
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

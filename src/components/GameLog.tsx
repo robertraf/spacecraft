@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useGame } from '../context/useGame';
 import type { LogEntry } from '../context/GameContext';
 
-function LogMessage({ entry }: { entry: LogEntry }) {
+export function LogMessage({ entry }: { entry: LogEntry }) {
   const { t } = useTranslation();
 
   const params = entry.params ?? {};

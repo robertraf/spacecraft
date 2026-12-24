@@ -17,15 +17,11 @@ import {
   ITEMS,
   INVENTORY_SIZE,
   TRAVEL_TIME_MS,
-  MINE_COOLDOWN_MS,
-  ELECTRIC_PICKAXE_COOLDOWN_MS,
   MAX_LOG_ENTRIES,
   MINE_FAIL_CHANCE,
-  RARE_WEIGHT,
-  RARE_WEIGHT_WITH_SCANNER,
-  UNCOMMON_WEIGHT,
-  COMMON_WEIGHT,
   isAvatarArtifact,
+  mineCooldown,
+  pickResource,
   type Planet,
   type Recipe,
 } from '../data/gameData';
@@ -58,8 +54,11 @@ interface GameState {
 }
 
 interface GameActions {
-  mine: () => void;
+  /** Digs once. Without a resource, the planet's odds decide what comes out. */
+  mine: (resourceId?: string) => void;
   travel: (planetId: string) => void;
+  /** Lands on a planet right away, for when the player flew there. */
+  arrive: (planetId: string) => void;
   craft: (recipe: Recipe) => void;
   equip: (itemId: string) => void;
   unequip: (itemId: string) => void;
@@ -68,7 +67,10 @@ interface GameActions {
   addBattleRewards: (rewards: BattleReward[]) => void;
 }
 
-export type GameContextValue = GameState & GameActions;
+export type GameContextValue = GameState & GameActions & {
+  /** False until the saved game (or its absence) is known. */
+  isLoaded: boolean;
+};
 
 const initialState: GameState = {
   currentPlanet: PLANETS[0],
@@ -413,8 +415,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (savedPlayer === undefined) return;
     if (hasLoaded.current) return;
     hasLoaded.current = true;
-    skipNextSync.current = true;
     if (savedPlayer !== null) {
+      // Loading changes the state too, and that change is already saved.
+      skipNextSync.current = true;
       dispatch({ type: 'LOAD_SAVED', payload: savedPlayer });
     }
   }, [savedPlayer]);
@@ -450,7 +453,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     saveState,
   ]);
 
-  const mine = useCallback(() => {
+  const mine = useCallback((resourceId?: string) => {
     if (state.isMining || state.isTraveling) return;
     dispatch({ type: 'MINE_START' });
 
@@ -459,8 +462,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const hasElectricPickaxe = state.equipment.includes('electric-pickaxe');
     const hasDrill = state.equipment.includes('quantum-drill');
     const hasScanner = state.equipment.includes('scanner');
-
-    const cooldown = hasElectricPickaxe ? ELECTRIC_PICKAXE_COOLDOWN_MS : MINE_COOLDOWN_MS;
 
     mineTimeoutRef.current = setTimeout(() => {
       const hazard = rollHazard(planet.id, planet.dangerLevel, state.equipment, state.inventory);
@@ -475,24 +476,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const resources = planet.resources;
-      const weights = resources.map(r => {
-        const rarity = ITEMS[r].rarity;
-        if (rarity === 'rare') return hasScanner ? RARE_WEIGHT_WITH_SCANNER : RARE_WEIGHT;
-        if (rarity === 'uncommon') return UNCOMMON_WEIGHT;
-        return COMMON_WEIGHT;
-      });
-      const total = weights.reduce((a, b) => a + b, 0);
-      let rand = Math.random() * total;
-      let chosen = resources[0];
-      for (let i = 0; i < resources.length; i++) {
-        rand -= weights[i];
-        if (rand <= 0) { chosen = resources[i]; break; }
-      }
-
+      const chosen = resourceId ?? pickResource(planet.resources, { hasScanner, roll: Math.random() });
       const amount = calculateMineAmount({ hasDrill, hasElectricPickaxe, hasPickaxe });
       dispatch({ type: 'MINE_COMPLETE', payload: { itemId: chosen, amount } });
-    }, cooldown);
+    }, mineCooldown(state.equipment));
   }, [state.isMining, state.isTraveling, state.currentPlanet, state.equipment, state.inventory]);
 
   const travel = useCallback((planetId: string) => {
@@ -508,6 +495,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'TRAVEL_COMPLETE', payload: planetId });
     }, time);
   }, [state.isTraveling, state.isMining, state.currentPlanet, state.equipment]);
+
+  const arrive = useCallback((planetId: string) => {
+    if (state.currentPlanet.id === planetId) return;
+    dispatch({ type: 'TRAVEL_COMPLETE', payload: planetId });
+  }, [state.currentPlanet]);
 
   const craft = useCallback((recipe: Recipe) => {
     dispatch({ type: 'CRAFT', payload: recipe });
@@ -539,7 +531,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   return (
     <GameContext.Provider value={{
       ...state,
-      mine, travel, craft, equip, unequip, discard, canCraft, addBattleRewards,
+      isLoaded: savedPlayer !== undefined,
+      mine, travel, arrive, craft, equip, unequip, discard, canCraft, addBattleRewards,
     }}>
       {children}
     </GameContext.Provider>

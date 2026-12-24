@@ -158,7 +158,7 @@
     "bio-gel": { "name": "Bio-Gel" },
     "space-pickaxe": { "name": "Space Pickaxe", "effect": "Doubles resources when mining" },
     "scanner": { "name": "Scanner", "effect": "Reveals rare items" },
-    "jetpack": { "name": "Jetpack", "effect": "Travel faster between planets" },
+    "jetpack": { "name": "Jetpack", "effect": "Fly on the surface and travel faster between planets" },
     "shield-gen": { "name": "Shield Generator", "effect": "Halves the chance of planet hazards" },
     "electric-pickaxe": { "name": "Electric Pickaxe", "effect": "Mines fast with electric drill effect" },
     "quantum-drill": { "name": "Quantum Drill", "effect": "Triples resources and finds secret items" },
@@ -181,5 +181,61 @@
     "blizzard": { "name": "Blizzard" },
     "spores": { "name": "Toxic spores" },
     "void-rift": { "name": "Void rift" }
+  },
+  "world": {
+    "loading": "Preparing the landing...",
+    "tagline": "Walk on other worlds. Mine what you find. Fly to the next one.",
+    "start": "Begin descent",
+    "resume": "Resume",
+    "paused": "Paused",
+    "classic": "Classic mode",
+    "enter3d": "Play in 3D",
+    "close": "Close",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "ship": "Ship",
+    "cargo": "Cargo",
+    "fuel": "Jetpack",
+    "speed": "Speed",
+    "board": "Board the ship and take off",
+    "land": "Land on {{planet}}",
+    "warp": "Warp to {{planet}}",
+    "cargoFull": "Cargo is full. Craft or discard something.",
+    "charges": "{{count}} of {{max}}",
+    "dig": "Hold to mine",
+    "phase": {
+      "descent": "Descending to {{planet}}",
+      "ascent": "Takeoff",
+      "entry": "Atmospheric entry",
+      "warp": "Warp jump",
+      "space": "Deep space"
+    },
+    "hint": {
+      "firstDeposit": "Walk up to a deposit and hold to mine it.",
+      "takeOff": "Explore further out for rare resources, or return to the ship and take off.",
+      "fly": "Aim at a planet, accelerate and use the boost.",
+      "craft": "You can build something now. Open the crafting table."
+    },
+    "controls": {
+      "title": "Controls",
+      "move": "Move / accelerate",
+      "look": "Look / steer the ship",
+      "dig": "Mine",
+      "jump": "Jump and jetpack",
+      "boost": "Run / boost",
+      "interact": "Board the ship / land",
+      "warp": "Warp jump",
+      "panels": "Inventory / crafting / battle",
+      "mouse": "Mouse",
+      "click": "Click",
+      "space": "Space",
+      "shift": "Shift",
+      "touch": "Left stick to move, drag on the right to look around."
+    },
+    "touch": {
+      "dig": "Mine",
+      "jump": "Jump",
+      "boost": "Boost"
+    }
   }
 }
