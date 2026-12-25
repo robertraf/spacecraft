@@ -139,6 +139,16 @@ export class SurfaceScene {
     return surface;
   }
 
+  /** Fetches the files only this planet has, so that {@link create} finds them ready. */
+  static async prefetch(planetId: string, assets: Assets): Promise<void> {
+    const planet = PLANETS.find(p => p.id === planetId) ?? PLANETS[0];
+    await Promise.all([
+      assets.texture(`ground-${planet.id}`, { repeat: true }),
+      ...planet.resources.map(id => assets.model(DEPOSIT_LOOKS[id].model)),
+      ...PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`)),
+    ]);
+  }
+
   heightAt(x: number, z: number): number {
     return groundHeight(this.biome, x, z);
   }
