@@ -1,7 +1,7 @@
 /**
  * @fileoverview Loads models and textures from /assets. A file that fails to
  * load never stops the game: models resolve to null and textures to null, and
- * each caller decides what to do without it.
+ * each caller decides what to do without it. The next request tries again.
  *
  * @module assets
  */
@@ -25,6 +25,7 @@ export class Assets {
         gltf => gltf.scene,
         error => {
           console.warn(`Model ${name} is unavailable`, error);
+          this.models.delete(name);
           return null;
         },
       );
@@ -46,6 +47,7 @@ export class Assets {
         },
         error => {
           console.warn(`Texture ${name} is unavailable`, error);
+          this.textures.delete(name);
           return null;
         },
       );

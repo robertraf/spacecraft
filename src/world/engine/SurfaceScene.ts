@@ -118,7 +118,7 @@ export class SurfaceScene {
   static async create(planetId: string, assets: Assets): Promise<SurfaceScene> {
     const planet = PLANETS.find(p => p.id === planetId) ?? PLANETS[0];
     const depositModels = [...new Set(planet.resources.map(id => DEPOSIT_LOOKS[id].model))];
-    const others = PLANETS.filter(p => p.id !== planet.id).slice(0, 2);
+    const others = neighbours(planet);
     const [ground, space, ship, maps, deposits, props] = await Promise.all([
       assets.texture(`ground-${planet.id}`, { repeat: true }),
       assets.texture('space'),
@@ -137,9 +137,18 @@ export class SurfaceScene {
       const model = props[i];
       if (model) surface.addProps(layer, surface.biome.props[i], model);
     });
-    // Space needs the full maps. Get them ready now that the landing site is.
-    for (const p of others) void assets.texture(`planet-${p.id}`);
     return surface;
+  }
+
+  /** Fetches the files only this planet has, so that {@link create} finds them ready. */
+  static async prefetch(planetId: string, assets: Assets): Promise<void> {
+    const planet = PLANETS.find(p => p.id === planetId) ?? PLANETS[0];
+    await Promise.all([
+      assets.texture(`ground-${planet.id}`, { repeat: true }),
+      ...neighbours(planet).map(p => assets.texture(`sky-${p.id}`)),
+      ...planet.resources.map(id => assets.model(DEPOSIT_LOOKS[id].model)),
+      ...PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`)),
+    ]);
   }
 
   heightAt(x: number, z: number): number {
@@ -629,6 +638,11 @@ export class SurfaceScene {
     }
     return material;
   }
+}
+
+/** The planets that hang in this one's sky. */
+function neighbours(planet: Planet): Planet[] {
+  return PLANETS.filter(p => p.id !== planet.id).slice(0, 2);
 }
 
 function enableShadows(root: THREE.Object3D, receive: boolean): void {
