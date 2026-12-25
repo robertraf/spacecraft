@@ -2,6 +2,7 @@ import * as T from 'three'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {gzipSync} from 'three/addons/libs/fflate.module.js'
 import fs from 'node:fs'
 globalThis.FileReader=class{async readAsArrayBuffer(b){this.result=await b.arrayBuffer();this.onloadend()}}
 const W='d9d7c6',D='202932',S='566373',O='eb5920',G='Screen',V='Ion',B='Base',R='Ore',E='EngineGlow',pi=Math.PI,half=pi/2,rand=()=>T.MathUtils.seededRandom()
@@ -43,6 +44,15 @@ function rock(c,x,y,z,w,h,l,k=1,noise=.22){
  }
  g.computeVertexNormals();add(g,c,x,y,z)
 }
+// Positions stay exact 32-bit floats: bakedMesh() in assets.ts moves them in place, which integers cannot hold.
+// Normals get 8 bits and colors 12 of 16, which gzip packs far better than floats.
+// Colors above 1 do not fit, so the material carries the brightest value as a factor.
+function compact(g,mat){
+ let {normal,color}=g.attributes,peak=Math.max(1,...color.array)
+ mat.color.multiplyScalar(peak)
+ g.setAttribute('normal',new T.BufferAttribute(Int8Array.from(normal.array,v=>Math.round(v*127)),3,true))
+ g.setAttribute('color',new T.BufferAttribute(Uint16Array.from(color.array,v=>Math.round(Math.round(v/peak*4095)/4095*65535)),3,true))
+}
 async function save(name){
  for(let [node,bins] of groups)for(let [key,gs] of Object.entries(bins)){
  let glow=[G,V,E].includes(key),mat=new T.MeshStandardMaterial({name:key,vertexColors:true,color:key===B?0x555862:glow?0x163046:0xffffff,emissive:glow?key===V?0xb632ff:0x32ffef:0,metalness:mode==='prop'?.11:.42,roughness:.54})
@@ -53,9 +63,11 @@ async function save(name){
  let depth=-geo.boundingBox.min.y
  if(depth>.34)for(let i=0;i<p.count;i++)if(p.getY(i)<0)p.setY(i,p.getY(i)*.32/depth)
  }
+ compact(geo,mat)
  node.add(new T.Mesh(geo,mat))
  }
- fs.writeFileSync('public/assets/models/'+name+'.glb',Buffer.from(await new GLTFExporter().parseAsync(root,{binary:true})))
+ let glb=new Uint8Array(await new GLTFExporter().parseAsync(root,{binary:true}))
+ fs.writeFileSync('public/assets/models/'+name+'.glb.gz',gzipSync(glb,{level:9,mtime:0}))
  parent=root=new T.Group();groups.clear()
 }
 mode='cockpit'

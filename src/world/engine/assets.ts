@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = `${import.meta.env.BASE_URL}assets/`;
 
@@ -21,7 +21,7 @@ export class Assets {
   model(name: string): Promise<THREE.Group | null> {
     let pending = this.models.get(name);
     if (!pending) {
-      pending = this.gltf.loadAsync(`${BASE}models/${name}.glb`).then(
+      pending = loadModel(this.gltf, `${BASE}models/${name}.glb.gz`).then(
         gltf => gltf.scene,
         error => {
           console.warn(`Model ${name} is unavailable`, error);
@@ -58,6 +58,27 @@ export class Assets {
     for (const pending of this.models.values()) void pending.then(model => model && disposeTree(model));
     for (const pending of this.textures.values()) void pending.then(texture => texture?.dispose());
   }
+}
+
+async function loadModel(loader: GLTFLoader, url: string): Promise<GLTF> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${response.status} for ${url}`);
+  return loader.parseAsync(await gunzip(await response.arrayBuffer()), '');
+}
+
+/**
+ * Unpacks a model. The files are gzipped on disk because hosts do not compress
+ * GLB. A host that unpacks them on the way is fine too.
+ */
+export async function gunzip(data: ArrayBuffer): Promise<ArrayBuffer> {
+  const bytes = new Uint8Array(data);
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return data;
+  if (typeof DecompressionStream === 'undefined') {
+    // Safari before 16.4 and Firefox before 113.
+    const { gunzipSync } = await import('three/addons/libs/fflate.module.js');
+    return gunzipSync(bytes).buffer as ArrayBuffer;
+  }
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 export function disposeTree(root: THREE.Object3D): void {

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 let browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
@@ -6,10 +7,11 @@ let page=await browser.newPage()
 await page.route('http://art.test/**',r=>{
  let file=new URL(r.request().url()).pathname.slice(1)
  if(!file)return r.fulfill({contentType:'text/html',body:'<script type="importmap">{"imports":{"three":"/build/three.module.js"}}</script>'})
- return r.fulfill({path:file.endsWith('.glb')?'public/assets/models/'+file:new URL('./node_modules/three/'+file,import.meta.url).pathname,contentType:file.endsWith('.js')?'text/javascript':'model/gltf-binary'})
+ if(file.endsWith('.glb'))return r.fulfill({body:gunzipSync(fs.readFileSync('public/assets/models/'+file+'.gz')),contentType:'model/gltf-binary'})
+ return r.fulfill({path:new URL('./node_modules/three/'+file,import.meta.url).pathname,contentType:'text/javascript'})
 })
 await page.goto('http://art.test/')
-let files=fs.readdirSync('public/assets/models')
+let files=fs.readdirSync('public/assets/models').map(f=>f.replace('.gz',''))
 assert.equal(files.length,25)
 let errors=[]
 for(let file of [...files,'cockpit.glb']){
@@ -45,7 +47,7 @@ for(let file of [...files,'cockpit.glb']){
  return {ok,tris,dim:[...size.toArray(),bounds.min.y].map(x=>x.toFixed(2)),img:r.domElement.toDataURL(),portrait}
  },file)
  let {ok,tris,dim,img}=result
- console.log(file,fs.statSync('public/assets/models/'+file).size,tris,dim.join(' '),ok?'':'FAIL')
+ console.log(file,fs.statSync('public/assets/models/'+file+'.gz').size,tris,dim.join(' '),ok?'':'FAIL')
  if(!ok)errors.push(file)
  fs.writeFileSync('/tmp/scart/'+file+(result.portrait?'-portrait':'')+'.png',Buffer.from(img.split(',')[1],'base64'))
 }

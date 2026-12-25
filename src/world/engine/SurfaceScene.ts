@@ -122,7 +122,7 @@ export class SurfaceScene {
       assets.texture(`ground-${planet.id}`, { repeat: true }),
       assets.texture('space'),
       assets.model('ship'),
-      Promise.all(others.map(async p => [p.id, await assets.texture(`planet-${p.id}`)] as const)),
+      Promise.all(others.map(async p => [p.id, await assets.texture(`sky-${p.id}`)] as const)),
       Promise.all(depositModels.map(async name => [name, (await assets.model(name)) ?? fallbackDeposit()] as const)),
       Promise.all(PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`))),
     ]);
@@ -136,6 +136,8 @@ export class SurfaceScene {
       const model = props[i];
       if (model) surface.addProps(layer, surface.biome.props[i], model);
     });
+    // Space needs the full maps. Get them ready now that the landing site is.
+    for (const p of others) void assets.texture(`planet-${p.id}`);
     return surface;
   }
 
