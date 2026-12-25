@@ -92,6 +92,7 @@
 .world-marker.planet { opacity: 0.75; }
 .world-marker.targeted { opacity: 1; font-size: 0.9rem; }
 .world-marker.targeted::before { width: 14px; height: 14px; margin: -7px; }
+.world-marker.course { --marker-color: var(--action) !important; opacity: 1; color: #ffb79e; }
 .world-marker.ship { --marker-color: var(--hud-accent); }
 .world-marker.rare { --marker-color: #58b7ff; }
 .world-marker.rare::before { border-radius: 1px; rotate: 45deg; }
@@ -388,15 +389,15 @@
   border-bottom: 1px solid rgba(238, 244, 246, 0.12);
 }
 
-.world-panel-tabs { display: flex; min-width: 0; }
+.world-panel-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 
 .world-panel-tabs button {
   min-height: 48px;
-  padding: 0 12px;
+  padding: 0 clamp(7px, 2.2vw, 12px);
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--text-secondary);
-  font-size: 0.9rem;
+  font-size: clamp(0.8rem, 3.6vw, 0.9rem);
   font-weight: 600;
 }
 
@@ -427,6 +428,112 @@
 .world-panel-body .si-header h3 { display: none; }
 
 .world-panel-body .si-arena { --si-chrome: 240px; }
+
+/* Star map */
+.chart { display: grid; gap: 14px; }
+
+.chart-sky {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 37%, #2a1c14, #070b14 32%, #03040a);
+}
+
+.chart-sky > svg:first-child { display: block; width: 100%; height: 100%; }
+
+.chart-orbit,
+.chart-belt {
+  fill: none;
+  stroke: rgba(238, 244, 246, 0.14);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-belt { stroke: rgba(190, 170, 150, 0.35); stroke-width: 4px; stroke-dasharray: 1 6; }
+
+.chart-sun {
+  position: absolute;
+  width: 6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffd9a0;
+  box-shadow: 0 0 24px 6px rgba(255, 180, 90, 0.55);
+  transform: translate(-50%, -50%);
+}
+
+/* The button is larger than the planet, to be easy to tap. */
+.chart-planet {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: clamp(48px, 13%, 84px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  transform: translate(-50%, -50%);
+}
+
+.chart-planet i {
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-size: 200% 100%;
+  box-shadow: inset -5px -5px 10px rgba(0, 0, 0, 0.7);
+}
+
+.chart-planet[aria-pressed='true'] i { outline: 2px solid var(--hud-accent); outline-offset: 3px; }
+.chart-planet.course i { outline: 2px solid var(--action); outline-offset: 3px; }
+
+.chart-planet span {
+  position: absolute;
+  top: 88%;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px #000;
+}
+
+.chart-planet small { display: block; color: var(--hud-accent); font-size: 0.75rem; }
+
+.chart-ship {
+  position: absolute;
+  width: 18px;
+  margin: -9px;
+  fill: #fff;
+  stroke: #03040a;
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 0 3px #000);
+  pointer-events: none;
+}
+
+.chart-details { display: grid; gap: 8px; font-size: 0.85rem; line-height: 1.4; }
+.chart-details h4 { font-size: 1.05rem; }
+.chart-details h4 small { margin-left: 8px; color: var(--text-secondary); font-size: 0.75rem; font-weight: 500; }
+.chart-details p { color: var(--text-secondary); }
+
+.chart-details ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
+.chart-details li { padding: 4px 9px; border-radius: 6px; background: var(--bg-card); font-size: 0.78rem; }
+.chart-details li.needed { color: var(--hud-accent); }
+
+.chart-actions { display: flex; gap: 8px; }
+
+.chart-actions button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.chart-actions .primary { background: var(--action); color: var(--on-action); }
+
+@media (max-height: 500px), (min-width: 700px) {
+  .chart { grid-template-columns: 1.35fr 1fr; align-items: start; }
+}
 
 /* Touch */
 .touch-controls { position: absolute; inset: 0; pointer-events: none; }
