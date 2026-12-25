@@ -14,6 +14,15 @@ import { api } from '../../convex/_generated/api';
 import { GameContext } from './gameContextShared';
 import { createSaveQueue } from './saveQueue';
 import {
+  beginHandoff,
+  cancelHandoff,
+  chooseProgress,
+  forgetUnsaved,
+  keepUnsaved,
+  progressRank,
+  type SavedProgress,
+} from './progressStore';
+import {
   PLANETS,
   ITEMS,
   INVENTORY_SIZE,
@@ -75,6 +84,8 @@ interface GameActions {
   forgetDiscarded: () => void;
   canCraft: (recipe: Recipe) => boolean;
   addBattleRewards: (rewards: BattleReward[]) => void;
+  /** Leaves this game for the account the player is about to sign in to. */
+  handOffProgress: () => void;
 }
 
 export type GameContextValue = GameState & GameActions & {
@@ -138,14 +149,7 @@ function appendLog(log: LogEntry[], key: string, type: string, params?: Record<s
 type GameAction =
   | {
       type: 'LOAD_SAVED';
-      payload: {
-        currentPlanetId: string;
-        discoveredPlanets: string[];
-        inventory: Record<string, number>;
-        equipment: string[];
-        craftedItems: string[];
-        stats: Stats;
-      };
+      payload: SavedProgress;
     }
   | { type: 'MINE_START' }
   | { type: 'MINE_COMPLETE'; payload: { itemId: string; amount: number } }
@@ -428,6 +432,17 @@ function gameReducer(state: GameState, action: GameAction): GameState {
   }
 }
 
+function toProgress(state: GameState): SavedProgress {
+  return {
+    currentPlanetId: state.currentPlanet.id,
+    discoveredPlanets: state.discoveredPlanets,
+    inventory: state.inventory,
+    equipment: state.equipment,
+    craftedItems: state.craftedItems,
+    stats: state.stats,
+  };
+}
+
 interface MineFlags {
   hasDrill: boolean;
   hasElectricPickaxe: boolean;
@@ -449,9 +464,9 @@ export const __testUtils = {
 } as const;
 
 /**
- * Global game context provider.
+ * Global game context provider for one signed-in user.
  */
-export function GameProvider({ children }: { children: React.ReactNode }) {
+export function GameProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const [state, dispatch] = useReducer(gameReducer, initialState, state => ({ ...state, goalRecipeId: loadGoal() }));
   const [isLoaded, setIsLoaded] = useState(false);
   // Only the first answer is used. Staying subscribed would send the whole
@@ -459,12 +474,27 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const savedPlayer = useQuery(api.players.getMyPlayer, isLoaded ? 'skip' : {});
   const saveState = useMutation(api.players.saveGameState);
   const convex = useConvex();
-  const [saves] = useState(() => createSaveQueue(saveState, () => convex.connectionState().isWebSocketConnected));
-
   const hasLoaded = useRef(false);
   const skipNextSync = useRef(false);
+  const [saves] = useState(() => createSaveQueue<SavedProgress>({
+    send: saveState,
+    isConnected: () => convex.connectionState().isWebSocketConnected,
+    fetchSaved: () => convex.query(api.players.getMyPlayer, {}),
+    rank: progressRank,
+    onSaved: progress => forgetUnsaved(userId, progress),
+    onOvertaken: progress => {
+      forgetUnsaved(userId, progress);
+      skipNextSync.current = true;
+      dispatch({ type: 'LOAD_SAVED', payload: progress });
+    },
+  }));
+
   const mineTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const travelTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestState = useRef(state);
+  useEffect(() => {
+    latestState.current = state;
+  }, [state]);
 
   useEffect(() => {
     return () => {
@@ -478,18 +508,27 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (hasLoaded.current) return;
     hasLoaded.current = true;
     setIsLoaded(true);
-    if (savedPlayer !== null) {
-      // Loading changes the state too, and that change is already saved.
-      skipNextSync.current = true;
-      dispatch({ type: 'LOAD_SAVED', payload: savedPlayer });
+    const { progress, isSaved } = chooseProgress(userId, savedPlayer);
+    if (progress) {
+      saves.start(progress);
+      if (isSaved) forgetUnsaved(userId, progress);
+      else keepUnsaved(userId, progress);
+      // Loading changes the state too, and that change may be saved already.
+      skipNextSync.current = isSaved;
+      dispatch({ type: 'LOAD_SAVED', payload: progress });
     }
-  }, [savedPlayer]);
+    cancelHandoff();
+  }, [savedPlayer, saves, userId]);
 
   useEffect(() => {
     const unsubscribe = convex.subscribeToConnectionState(() => saves.flush());
+    const refresh = () => {
+      if (document.visibilityState === 'visible') saves.refresh();
+    };
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       unsubscribe();
-      saves.flush(true);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, [convex, saves]);
 
@@ -502,14 +541,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    saves.save({
-      currentPlanetId: state.currentPlanet.id,
-      discoveredPlanets: state.discoveredPlanets,
-      inventory: state.inventory,
-      equipment: state.equipment,
-      craftedItems: state.craftedItems,
-      stats: state.stats,
-    });
+    const progress = toProgress(latestState.current);
+    keepUnsaved(userId, progress);
+    saves.save(progress);
   }, [
     state.inventory,
     state.equipment,
@@ -520,6 +554,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     state.isMining,
     state.isTraveling,
     saves,
+    userId,
   ]);
 
   useEffect(() => saveGoal(state.goalRecipeId), [state.goalRecipeId]);
@@ -607,11 +642,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'BATTLE_REWARDS', payload: rewards });
   }, []);
 
+  const handOffProgress = useCallback(() => {
+    if (hasLoaded.current) beginHandoff(userId, toProgress(latestState.current));
+  }, [userId]);
+
   return (
     <GameContext.Provider value={{
       ...state,
       isLoaded,
-      mine, travel, arrive, craft, setGoal, equip, unequip, discard, undoDiscard, forgetDiscarded, canCraft, addBattleRewards,
+      mine, travel, arrive, craft, setGoal, equip, unequip, discard, undoDiscard, forgetDiscarded, canCraft, addBattleRewards, handOffProgress,
     }}>
       {children}
     </GameContext.Provider>
