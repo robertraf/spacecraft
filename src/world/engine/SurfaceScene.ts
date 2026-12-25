@@ -47,7 +47,8 @@ interface Props {
   chance: number;
   mesh: THREE.InstancedMesh;
   center: string;
-  colliders: { x: number; z: number; radius: number }[];
+  /** Scenery never moves, so its ground height is kept from when it was placed. */
+  colliders: { x: number; y: number; z: number; radius: number }[];
 }
 
 export interface DepositView {
@@ -122,7 +123,7 @@ export class SurfaceScene {
       assets.texture(`ground-${planet.id}`, { repeat: true }),
       assets.texture('space'),
       assets.model('ship'),
-      Promise.all(others.map(async p => [p.id, await assets.texture(`planet-${p.id}`)] as const)),
+      Promise.all(others.map(async p => [p.id, await assets.texture(`sky-${p.id}`)] as const)),
       Promise.all(depositModels.map(async name => [name, (await assets.model(name)) ?? fallbackDeposit()] as const)),
       Promise.all(PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`))),
     ]);
@@ -136,6 +137,8 @@ export class SurfaceScene {
       const model = props[i];
       if (model) surface.addProps(layer, surface.biome.props[i], model);
     });
+    // Space needs the full maps. Get them ready now that the landing site is.
+    for (const p of others) void assets.texture(`planet-${p.id}`);
     return surface;
   }
 
@@ -191,7 +194,7 @@ export class SurfaceScene {
     }
     for (const { colliders } of this.props) {
       for (const c of colliders) {
-        if (feet < this.heightAt(c.x, c.z) + c.radius * 2.2) push(c.x, c.z, c.radius + 0.4);
+        if (feet < c.y + c.radius * 2.2) push(c.x, c.z, c.radius + 0.4);
       }
     }
     for (const { deposit } of this.deposits.values()) {
@@ -556,7 +559,7 @@ export class SurfaceScene {
         const size = THREE.MathUtils.lerp(layer.scale[0], layer.scale[1], roll(3));
         rotation.setFromAxisAngle(up, roll(4) * Math.PI * 2);
         mesh.setMatrixAt(count++, matrix.compose(position, rotation, scale.setScalar(size)));
-        if (layer.collider) props.colliders.push({ x: position.x, z: position.z, radius: layer.collider * size });
+        if (layer.collider) props.colliders.push({ x: position.x, y: position.y, z: position.z, radius: layer.collider * size });
       }
     }
     mesh.count = count;
