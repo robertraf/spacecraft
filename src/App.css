@@ -553,6 +553,78 @@
   color: #fca5a5;
 }
 
+.inventory-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.inventory-tools .btn-discard { flex: none; }
+
+.inventory-item.picked { background: rgba(239, 68, 68, 0.12); }
+
+.item-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  text-align: center;
+}
+
+.item-picker button {
+  min-height: 40px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  font-size: 1.1rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.item-picker button:disabled { opacity: 0.35; cursor: default; }
+.item-picker .item-picker-all { grid-column: 1 / -1; min-height: 36px; font-size: 0.75rem; }
+.item-picker output { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Stays in sight while the list scrolls. */
+.inventory-tray {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: var(--bg-card-hover);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  font-size: 0.85rem;
+}
+
+.inventory-tray .btn-equip { flex: none; min-height: 40px; }
+
+.btn-discard-picked {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 8px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+/* Classic mode scrolls the page, so the tray sits above its tab bar. */
+.game-container .inventory-tray {
+  position: fixed;
+  right: max(16px, calc(50vw - 300px));
+  bottom: calc(var(--nav-height) + 8px);
+  left: max(16px, calc(50vw - 300px));
+}
+
 .empty-inventory {
   grid-column: 1 / -1;
   text-align: center;

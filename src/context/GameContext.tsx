@@ -52,6 +52,8 @@ interface GameState {
   travelTarget: string | null;
   /** Recipe the player pinned as their goal. Kept on this device only. */
   goalRecipeId: string | null;
+  /** What was thrown away and can still be brought back. Never saved. */
+  discarded: Record<string, number>;
   log: LogEntry[];
   stats: Stats;
 }
@@ -66,7 +68,10 @@ interface GameActions {
   setGoal: (recipeId: string | null) => void;
   equip: (itemId: string) => void;
   unequip: (itemId: string) => void;
-  discard: (itemId: string, amount?: number) => void;
+  discard: (items: Record<string, number>) => void;
+  /** Brings back everything discarded since it was last forgotten. */
+  undoDiscard: () => void;
+  forgetDiscarded: () => void;
   canCraft: (recipe: Recipe) => boolean;
   addBattleRewards: (rewards: BattleReward[]) => void;
 }
@@ -86,6 +91,7 @@ const initialState: GameState = {
   isMining: false,
   travelTarget: null,
   goalRecipeId: null,
+  discarded: {},
   log: [{ key: 'log.welcome', type: 'info' }],
   stats: { itemsMined: 0, itemsCrafted: 0, planetsVisited: 1 },
 };
@@ -94,13 +100,16 @@ function getItemCount(inventory: Record<string, number>, itemId: string): number
   return inventory[itemId] || 0;
 }
 
+function countItems(items: Record<string, number>): number {
+  return Object.values(items).reduce((sum, n) => sum + n, 0);
+}
+
 function addToInventory(
   inventory: Record<string, number>,
   itemId: string,
   amount = 1,
 ): Record<string, number> | null {
-  const totalItems = Object.values(inventory).reduce((sum, n) => sum + n, 0);
-  if (totalItems + amount > INVENTORY_SIZE) return null;
+  if (countItems(inventory) + amount > INVENTORY_SIZE) return null;
   return { ...inventory, [itemId]: (inventory[itemId] || 0) + amount };
 }
 
@@ -147,7 +156,9 @@ type GameAction =
   | { type: 'SET_GOAL'; payload: string | null }
   | { type: 'EQUIP'; payload: string }
   | { type: 'UNEQUIP'; payload: string }
-  | { type: 'DISCARD'; payload: { itemId: string; amount: number } }
+  | { type: 'DISCARD'; payload: Record<string, number> }
+  | { type: 'UNDO_DISCARD' }
+  | { type: 'FORGET_DISCARDED' }
   | { type: 'ADD_LOG'; payload: { key: string; type: string; params?: Record<string, string | number> } }
   | { type: 'BATTLE_REWARDS'; payload: BattleReward[] };
 
@@ -339,15 +350,49 @@ function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'DISCARD': {
-      const { itemId, amount } = action.payload;
-      const inv = removeFromInventory(state.inventory, itemId, amount);
-      if (!inv) return state;
+      let inv = state.inventory;
+      const removed: Record<string, number> = {};
+      for (const [itemId, wanted] of Object.entries(action.payload)) {
+        // A hazard may have destroyed some of it since the player chose.
+        const amount = Math.min(wanted, getItemCount(inv, itemId));
+        if (amount <= 0) continue;
+        inv = removeFromInventory(inv, itemId, amount) ?? inv;
+        removed[itemId] = amount;
+      }
+      const itemIds = Object.keys(removed);
+      if (itemIds.length === 0) return state;
+
+      const discarded = { ...state.discarded };
+      for (const itemId of itemIds) discarded[itemId] = (discarded[itemId] ?? 0) + removed[itemId];
       return {
         ...state,
         inventory: inv,
-        log: appendLog(state.log, 'log.discarded', 'warning', { amount, itemId }),
+        discarded,
+        log: itemIds.length === 1
+          ? appendLog(state.log, 'log.discarded', 'warning', { amount: removed[itemIds[0]], itemId: itemIds[0] })
+          : appendLog(state.log, 'log.discardedMany', 'warning', { amount: countItems(removed) }),
       };
     }
+
+    case 'UNDO_DISCARD': {
+      const amount = countItems(state.discarded);
+      if (amount === 0) return state;
+      // What was mined in the meantime may have taken the room.
+      if (countItems(state.inventory) + amount > INVENTORY_SIZE) {
+        return { ...state, log: appendLog(state.log, 'log.noRoomToRestore', 'warning') };
+      }
+      const inv = { ...state.inventory };
+      for (const [itemId, count] of Object.entries(state.discarded)) inv[itemId] = getItemCount(inv, itemId) + count;
+      return {
+        ...state,
+        inventory: inv,
+        discarded: {},
+        log: appendLog(state.log, 'log.restored', 'info', { amount }),
+      };
+    }
+
+    case 'FORGET_DISCARDED':
+      return countItems(state.discarded) === 0 ? state : { ...state, discarded: {} };
 
     case 'ADD_LOG':
       return {
@@ -530,9 +575,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'UNEQUIP', payload: itemId });
   }, []);
 
-  const discard = useCallback((itemId: string, amount = 1) => {
-    dispatch({ type: 'DISCARD', payload: { itemId, amount } });
+  const discard = useCallback((items: Record<string, number>) => {
+    dispatch({ type: 'DISCARD', payload: items });
   }, []);
+
+  const undoDiscard = useCallback(() => dispatch({ type: 'UNDO_DISCARD' }), []);
+
+  const forgetDiscarded = useCallback(() => dispatch({ type: 'FORGET_DISCARDED' }), []);
 
   const canCraft = useCallback((recipe: Recipe): boolean => {
     for (const [itemId, amount] of Object.entries(recipe.inputs)) {
@@ -549,7 +598,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     <GameContext.Provider value={{
       ...state,
       isLoaded: savedPlayer !== undefined,
-      mine, travel, arrive, craft, setGoal, equip, unequip, discard, canCraft, addBattleRewards,
+      mine, travel, arrive, craft, setGoal, equip, unequip, discard, undoDiscard, forgetDiscarded, canCraft, addBattleRewards,
     }}>
       {children}
     </GameContext.Provider>
