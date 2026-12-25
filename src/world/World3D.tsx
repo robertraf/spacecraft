@@ -17,6 +17,7 @@ import { LogMessage } from '../components/GameLog';
 import Inventory from '../components/Inventory';
 import SpaceInvaders from '../components/SpaceInvaders';
 import { WorldEngine, type DigResult } from './engine/WorldEngine';
+import TerrainLab from './TerrainLab';
 import Hud, { HudStore } from './Hud';
 import TouchControls from './TouchControls';
 import './world.css';
@@ -242,6 +243,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
             <button className="world-start" onClick={started ? resume : start} disabled={!isLoaded}>
               {!isLoaded ? t('world.loading') : started ? t('world.resume') : t('world.start')}
             </button>
+            <TerrainLab planetId={currentPlanet.id} />
           </div>
           {touch ? (
             <p className="world-touch-help">{t('world.controls.touch')}</p>
