@@ -23,7 +23,7 @@ const CRAFTING_CATEGORY_ICON: Record<ItemType, string> = {
 };
 
 export default function CraftingTable() {
-  const { inventory, equipment, canCraft, craft } = useGame();
+  const { inventory, equipment, goalRecipeId, canCraft, craft, setGoal } = useGame();
   const { t } = useTranslation();
   const haptics = useHaptics();
 
@@ -44,6 +44,11 @@ export default function CraftingTable() {
     } else {
       haptics.error();
     }
+  };
+
+  const handlePin = (recipeId: string) => {
+    haptics.tap();
+    setGoal(goalRecipeId === recipeId ? null : recipeId);
   };
 
   return (
@@ -71,6 +76,7 @@ export default function CraftingTable() {
                   const isEquippable = isEquippableItem(recipe.output);
                   const owned = isEquippable && isAlreadyOwned(recipe.output);
                   const disabled = owned || !craftable;
+                  const pinned = goalRecipeId === recipe.id;
 
                   return (
                     <div
@@ -102,17 +108,24 @@ export default function CraftingTable() {
                           );
                         })}
                       </div>
-                      <button
-                        className={`craft-button ${owned ? 'owned' : ''}`}
-                        onClick={() => handleCraft(recipe)}
-                        disabled={disabled}
-                      >
-                        {owned
-                          ? t('crafting.alreadyOwned')
-                          : craftable
-                            ? t('crafting.craft')
-                            : t('crafting.missingMaterials')}
-                      </button>
+                      <div className="recipe-actions">
+                        <button
+                          className={`craft-button ${owned ? 'owned' : ''}`}
+                          onClick={() => handleCraft(recipe)}
+                          disabled={disabled}
+                        >
+                          {owned
+                            ? t('crafting.alreadyOwned')
+                            : craftable
+                              ? t('crafting.craft')
+                              : t('crafting.missingMaterials')}
+                        </button>
+                        {(!owned || pinned) && (
+                          <button className="pin-button" aria-pressed={pinned} onClick={() => handlePin(recipe.id)}>
+                            {pinned ? t('goal.unpin') : t('goal.pin')}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

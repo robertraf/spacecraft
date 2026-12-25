@@ -26,6 +26,7 @@ import {
   type Recipe,
 } from '../data/gameData';
 import type { BattleReward } from '../data/battleData';
+import { loadGoal, saveGoal } from '../data/recipeGoal';
 import { rollHazard, type HazardOutcome } from '../data/hazardData';
 
 export interface LogEntry {
@@ -49,6 +50,8 @@ interface GameState {
   isTraveling: boolean;
   isMining: boolean;
   travelTarget: string | null;
+  /** Recipe the player pinned as their goal. Kept on this device only. */
+  goalRecipeId: string | null;
   log: LogEntry[];
   stats: Stats;
 }
@@ -60,6 +63,7 @@ interface GameActions {
   /** Lands on a planet right away, for when the player flew there. */
   arrive: (planetId: string) => void;
   craft: (recipe: Recipe) => void;
+  setGoal: (recipeId: string | null) => void;
   equip: (itemId: string) => void;
   unequip: (itemId: string) => void;
   discard: (itemId: string, amount?: number) => void;
@@ -81,6 +85,7 @@ const initialState: GameState = {
   isTraveling: false,
   isMining: false,
   travelTarget: null,
+  goalRecipeId: null,
   log: [{ key: 'log.welcome', type: 'info' }],
   stats: { itemsMined: 0, itemsCrafted: 0, planetsVisited: 1 },
 };
@@ -139,6 +144,7 @@ type GameAction =
   | { type: 'TRAVEL_START'; payload: string }
   | { type: 'TRAVEL_COMPLETE'; payload: string }
   | { type: 'CRAFT'; payload: Recipe }
+  | { type: 'SET_GOAL'; payload: string | null }
   | { type: 'EQUIP'; payload: string }
   | { type: 'UNEQUIP'; payload: string }
   | { type: 'DISCARD'; payload: { itemId: string; amount: number } }
@@ -161,6 +167,7 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         : [];
       return {
         ...initialState,
+        goalRecipeId: state.goalRecipeId,
         currentPlanet: planet,
         discoveredPlanets,
         inventory: safeInventory,
@@ -268,10 +275,14 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         ...state,
         inventory: inv,
         craftedItems: [...new Set([...state.craftedItems, recipe.output])],
+        goalRecipeId: state.goalRecipeId === recipe.id ? null : state.goalRecipeId,
         stats: { ...state.stats, itemsCrafted: state.stats.itemsCrafted + 1 },
         log: appendLog(state.log, 'log.crafted', 'success', { amount: recipe.amount, emoji: outputItem.emoji, itemId: recipe.output }),
       };
     }
+
+    case 'SET_GOAL':
+      return { ...state, goalRecipeId: action.payload };
 
     case 'EQUIP': {
       const itemId = action.payload;
@@ -395,7 +406,7 @@ export const __testUtils = {
  * Global game context provider.
  */
 export function GameProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(gameReducer, initialState);
+  const [state, dispatch] = useReducer(gameReducer, initialState, state => ({ ...state, goalRecipeId: loadGoal() }));
   const savedPlayer = useQuery(api.players.getMyPlayer);
   const saveState = useMutation(api.players.saveGameState);
 
@@ -453,6 +464,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     saveState,
   ]);
 
+  useEffect(() => saveGoal(state.goalRecipeId), [state.goalRecipeId]);
+
   const mine = useCallback((resourceId?: string) => {
     if (state.isMining || state.isTraveling) return;
     dispatch({ type: 'MINE_START' });
@@ -505,6 +518,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'CRAFT', payload: recipe });
   }, []);
 
+  const setGoal = useCallback((recipeId: string | null) => {
+    dispatch({ type: 'SET_GOAL', payload: recipeId });
+  }, []);
+
   const equip = useCallback((itemId: string) => {
     dispatch({ type: 'EQUIP', payload: itemId });
   }, []);
@@ -532,7 +549,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     <GameContext.Provider value={{
       ...state,
       isLoaded: savedPlayer !== undefined,
-      mine, travel, arrive, craft, equip, unequip, discard, canCraft, addBattleRewards,
+      mine, travel, arrive, craft, setGoal, equip, unequip, discard, canCraft, addBattleRewards,
     }}>
       {children}
     </GameContext.Provider>

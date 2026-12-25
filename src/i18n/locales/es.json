@@ -62,6 +62,15 @@
       "artifact": "Artefactos"
     }
   },
+  "goal": {
+    "pin": "Fijar",
+    "unpin": "Quitar",
+    "here": "aquí",
+    "more": "y {{count}} más",
+    "craftFirst": "Craftea antes: {{items}}",
+    "ready": "¡Listo! Abre el crafteo.",
+    "marker": "objetivo"
+  },
   "rarity": {
     "common": "Común",
     "uncommon": "Poco común",

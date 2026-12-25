@@ -5,9 +5,10 @@
  * @module World3D
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { INVENTORY_SIZE } from '../data/gameData';
+import { INVENTORY_SIZE, RECIPES } from '../data/gameData';
+import { planGoal } from '../data/recipeGoal';
 import type { LogEntry } from '../context/GameContext';
 import { useGame } from '../context/useGame';
 import { useHaptics } from '../hooks/useHaptics';
@@ -63,7 +64,7 @@ function digResult(entry: LogEntry): DigResult | null {
 
 export default function World3D({ onLeave }: { onLeave: () => void }) {
   const game = useGame();
-  const { currentPlanet, equipment, inventory, isMining, isTraveling, isLoaded, log } = game;
+  const { currentPlanet, equipment, inventory, goalRecipeId, isMining, isTraveling, isLoaded, log } = game;
   const { t } = useTranslation();
   const haptics = useHaptics();
 
@@ -84,10 +85,15 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     setTimeout(() => setToasts(current => current.filter(toast => toast.id !== id)), TOAST_MS);
   }, []);
 
+  const goalPlanets = useMemo(() => {
+    const recipe = RECIPES.find(r => r.id === goalRecipeId);
+    return new Set(recipe ? planGoal(recipe, inventory).resources.flatMap(r => r.planetIds) : []);
+  }, [goalRecipeId, inventory]);
+
   // The engine outlives renders, so it reaches the latest game through a ref.
-  const latest = useRef({ game, t, haptics, addToast });
+  const latest = useRef({ game, t, haptics, addToast, goalPlanets });
   useEffect(() => {
-    latest.current = { game, t, haptics, addToast };
+    latest.current = { game, t, haptics, addToast, goalPlanets };
   });
 
   useEffect(() => {
@@ -95,7 +101,11 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
       container: container.current!,
       planetId: latest.current.game.currentPlanet.id,
       touch,
-      planetLabel: id => latest.current.t(`planets.${id}.name`),
+      planetLabel: id => {
+        const { t, goalPlanets } = latest.current;
+        const name = t(`planets.${id}.name`);
+        return goalPlanets.has(id) ? `${name} (${t('goal.marker')})` : name;
+      },
       itemLabel: id => latest.current.t(`items.${id}.name`),
       shipLabel: () => latest.current.t('world.ship'),
       onHud: hudStore.set,
@@ -195,7 +205,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
   const Panel = openedPanel?.component;
 
   return (
-    <div className="world">
+    <div className={`world ${goalRecipeId ? 'has-goal' : ''}`}>
       <div className="world-view" ref={container} />
 
       {started && (
