@@ -122,10 +122,11 @@ export class SpaceScene {
     generator.dispose();
   }
 
-  /** Puts the ship in orbit, with the planet behind it and another one ahead. */
-  leavePlanet(planetId: string): void {
+  /** Puts the ship in orbit, with the planet behind it and its course, or the nearest planet, ahead. */
+  leavePlanet(planetId: string, course: string | null = null): void {
     const origin = this.body(planetId);
-    const next = this.planets
+    const destination = course === planetId ? undefined : this.planets.find(p => p.id === course);
+    const next = destination ?? this.planets
       .filter(p => p !== origin)
       .sort((a, b) => a.position.distanceTo(origin.position) - b.position.distanceTo(origin.position))[0];
     this.placeFacing(origin, next.position);
@@ -188,6 +189,11 @@ export class SpaceScene {
       }
     }
     return best;
+  }
+
+  /** Nose direction in world space. */
+  get heading(): THREE.Vector3 {
+    return this.forward;
   }
 
   dispose(): void {

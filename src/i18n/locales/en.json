@@ -71,6 +71,17 @@
     "ready": "Ready! Open crafting.",
     "marker": "goal"
   },
+  "map": {
+    "course": "Course",
+    "setCourse": "Set course",
+    "clearCourse": "Clear course",
+    "courseOnFoot": "When you take off, the ship will leave pointing at this planet.",
+    "courseInSpace": "Follow the arrow on screen to get there.",
+    "here": "you are here",
+    "youAreHere": "You are on this planet.",
+    "unvisited": "not visited",
+    "missing": "{{count}} missing"
+  },
   "rarity": {
     "common": "Common",
     "uncommon": "Uncommon",
@@ -247,7 +258,7 @@
       "boost": "Run / boost",
       "interact": "Board the ship / land",
       "warp": "Warp jump",
-      "panels": "Inventory / crafting / battle",
+      "panels": "Map / inventory / crafting / battle",
       "mouse": "Mouse",
       "click": "Click",
       "space": "Space",

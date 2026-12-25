@@ -72,6 +72,12 @@ export default function Hud({ store, touch, onInteract, onWarp }: HudProps) {
           </span>
         )}
         {inSpace && <span>{t('world.speed')} {Math.round(hud.speed)} m/s</span>}
+        {hud.course && (
+          <span className="hud-ship">
+            {hud.course.angle === null ? <i>◎</i> : <i style={{ transform: `rotate(${hud.course.angle}rad)` }}>↑</i>}
+            {t('map.course')}: {planetName(hud.course.planetId)} · {(hud.course.distance / 1000).toFixed(1)} km
+          </span>
+        )}
         {onFoot && hud.ship && (
           <span className="hud-ship">
             <i style={{ transform: `rotate(${hud.ship.angle}rad)` }}>↑</i>

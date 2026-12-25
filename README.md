@@ -24,7 +24,7 @@ Walk on each planet, mine the deposits you find, board your ship and fly it to t
 | Run / boost | `Shift` |
 | Board the ship / land | `E` |
 | Warp jump (needs the Warp Drive) | `F` |
-| Inventory / crafting / battle | `I` / `C` / `B` |
+| Star map / inventory / crafting / battle | `M` / `I` / `C` / `B` |
 
 Phones get an on-screen stick and buttons. The previous tabbed interface is still there as **classic mode**, and browsers without WebGL 2 use it automatically.
 

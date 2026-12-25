@@ -15,6 +15,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { PLANETS, mineCooldown } from '../../data/gameData';
 import { DEPOSIT_LOOKS } from '../biomes';
+import { turnArrow } from '../course';
 import { Assets } from './assets';
 import { AudioEngine } from './AudioEngine';
 import { Input } from './input';
@@ -45,6 +46,10 @@ export interface Hud {
   speed: number;
   navigation: { planetId: string; distance: number } | null;
   canWarp: boolean;
+  /** In space: the way to the planet on course. No angle once the ship points at it. */
+  course: { planetId: string; distance: number; angle: number | null } | null;
+  /** In space: where the ship is and points to, for the star map. */
+  flight: { x: number; y: number; z: number; forwardX: number; forwardZ: number } | null;
 }
 
 export interface Loadout {
@@ -152,6 +157,7 @@ export class WorldEngine {
   private aimed: DepositView | null = null;
   private deniedAt = 0;
   private warpTarget: string | null = null;
+  private course: string | null = null;
   private navigation: ReturnType<SpaceScene['navigation']> = null;
 
   private readonly cockpit = new THREE.Group();
@@ -254,6 +260,18 @@ export class WorldEngine {
     });
   }
 
+  /** Planet to guide the player to, or null to stop. */
+  setCourse(planetId: string | null): void {
+    this.course = planetId;
+  }
+
+  /** Jumps to a planet picked on the map. */
+  warpTo(planetId: string): void {
+    if (this.phase !== 'space' || !this.loadout.equipment.includes('warp-drive')) return;
+    this.warpTarget = planetId;
+    this.enter('warp');
+  }
+
   /** Shows what came out of the dig the engine asked for. */
   reportDig(result: DigResult): void {
     const view = this.dig?.view ?? null;
@@ -343,7 +361,7 @@ export class WorldEngine {
       space.bakeEnvironment(this.renderer);
       this.space = space;
     }
-    this.space.leavePlanet(this.planetId);
+    this.space.leavePlanet(this.planetId, this.course);
     this.audio.setBed('ambience', 'ambience-space');
     this.audio.setBed('music', 'music-space');
     this.show(this.space.scene, 20_000, 0.2);
@@ -573,8 +591,7 @@ export class WorldEngine {
         return;
       }
       if (action === 'warp' && this.canWarp()) {
-        this.warpTarget = this.navigation!.planetId;
-        this.enter('warp');
+        this.warpTo(this.navigation!.planetId);
         return;
       }
     }
@@ -586,7 +603,11 @@ export class WorldEngine {
         text: `${this.options.planetLabel(planet.id)} · ${formatDistance(distance)}`,
         at: planet.position,
         camera: this.camera,
-        kind: planet.id === this.navigation?.planetId ? 'planet targeted' : 'planet',
+        kind: [
+          'planet',
+          planet.id === this.navigation?.planetId ? 'targeted' : '',
+          planet.id === this.course ? 'course' : '',
+        ].join(' ').trim(),
         color: PLANETS.find(p => p.id === planet.id)!.color,
       });
     }
@@ -909,7 +930,25 @@ export class WorldEngine {
         ? { planetId: this.navigation.planetId, distance: this.navigation.distance }
         : null,
       canWarp: this.canWarp(),
+      course: inSpace ? this.courseGuide() : null,
+      flight: this.flight(),
     };
+  }
+
+  private courseGuide(): Hud['course'] {
+    const target = this.space!.planets.find(p => p.id === this.course);
+    if (!target) return null;
+    const { position, orientation } = this.space!;
+    const offset = target.position.clone().sub(position);
+    const distance = Math.max(0, offset.length() - target.radius);
+    offset.applyQuaternion(orientation.clone().invert());
+    return { planetId: target.id, distance, angle: turnArrow(offset.x, offset.y, offset.z) };
+  }
+
+  private flight(): Hud['flight'] {
+    if (!this.space || (this.phase !== 'space' && this.phase !== 'warp' && this.phase !== 'entry')) return null;
+    const { position, heading } = this.space;
+    return { x: position.x, y: position.y, z: position.z, forwardX: heading.x, forwardZ: heading.z };
   }
 
   /** Smooth pseudo-random value in [-1, 1] for shakes. */

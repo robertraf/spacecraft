@@ -20,14 +20,16 @@ import SpaceInvaders from '../components/SpaceInvaders';
 import { WorldEngine, type DigResult } from './engine/WorldEngine';
 import Hud, { HudStore } from './Hud';
 import TouchControls from './TouchControls';
+import WorldMap from './WorldMap';
 import './world.css';
 
-type PanelId = 'inventory' | 'craft' | 'battle';
+type PanelId = 'inventory' | 'craft' | 'battle' | 'map';
 
-const PANELS: { id: PanelId; key: string; code: string; emoji: string; labelKey: string; component: React.ComponentType }[] = [
-  { id: 'inventory', key: 'I', code: 'KeyI', emoji: '🎒', labelKey: 'tabs.inventory', component: Inventory },
-  { id: 'craft', key: 'C', code: 'KeyC', emoji: '🔧', labelKey: 'tabs.craft', component: CraftingTable },
-  { id: 'battle', key: 'B', code: 'KeyB', emoji: '👾', labelKey: 'tabs.battle', component: SpaceInvaders },
+const PANELS: { id: PanelId; key: string; code: string; emoji: string; labelKey: string }[] = [
+  { id: 'map', key: 'M', code: 'KeyM', emoji: '🗺️', labelKey: 'tabs.map' },
+  { id: 'inventory', key: 'I', code: 'KeyI', emoji: '🎒', labelKey: 'tabs.inventory' },
+  { id: 'craft', key: 'C', code: 'KeyC', emoji: '🔧', labelKey: 'tabs.craft' },
+  { id: 'battle', key: 'B', code: 'KeyB', emoji: '👾', labelKey: 'tabs.battle' },
 ];
 
 const TOAST_MS = 4500;
@@ -41,7 +43,7 @@ const CONTROLS = [
   ['boost', ['shift']],
   ['interact', ['E']],
   ['warp', ['F']],
-  ['panels', ['I', 'C', 'B']],
+  ['panels', ['M', 'I', 'C', 'B']],
 ] as const;
 const NAMED_KEYS = new Set<string>(['mouse', 'click', 'space', 'shift']);
 
@@ -76,6 +78,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
   const [locked, setLocked] = useState(false);
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [muted, setMuted] = useState(false);
+  const [course, setCourse] = useState<string | null>(null);
   const [toasts, setToasts] = useState<{ id: number; entry: LogEntry }[]>([]);
   const toastId = useRef(0);
 
@@ -114,7 +117,10 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
         latest.current.game.mine(resourceId);
       },
       onCargoFull: () => latest.current.addToast({ key: 'world.cargoFull', type: 'warning' }),
-      onLand: planetId => latest.current.game.arrive(planetId),
+      onLand: planetId => {
+        setCourse(current => (current === planetId ? null : current));
+        latest.current.game.arrive(planetId);
+      },
       onLockChange: setLocked,
     });
     engine.current = world;
@@ -149,6 +155,10 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     if (result.type === 'mined') haptics.mineSuccess();
     else haptics.mineFail();
   }, [log, addToast, haptics]);
+
+  useEffect(() => {
+    engine.current?.setCourse(course);
+  }, [course]);
 
   const active = started && panel === null && (locked || touch);
   useEffect(() => {
@@ -195,6 +205,18 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     engine.current?.input.capture(touch);
   };
 
+  const changeCourse = (planetId: string | null) => {
+    haptics.tap();
+    engine.current?.audio.play('target', { volume: 0.5 });
+    setCourse(planetId);
+  };
+
+  const warp = (planetId: string) => {
+    haptics.travel();
+    engine.current?.warpTo(planetId);
+    resume();
+  };
+
   const toggleMute = () => {
     engine.current?.audio.setMuted(!muted);
     setMuted(!muted);
@@ -202,7 +224,6 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
 
   const showMenu = !started || (!panel && !active);
   const openedPanel = PANELS.find(p => p.id === panel);
-  const Panel = openedPanel?.component;
 
   return (
     <div className={`world ${goalRecipeId ? 'has-goal' : ''}`}>
@@ -268,7 +289,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
         </div>
       )}
 
-      {Panel && (
+      {openedPanel && (
         <div className="world-panel" onClick={event => event.target === event.currentTarget && closePanel()}>
           <section aria-label={t(openedPanel.labelKey)}>
             <header>
@@ -282,7 +303,10 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
               <button className="world-panel-close" onClick={closePanel} aria-label={t('world.close')}>✕</button>
             </header>
             <div className="world-panel-body" key={panel}>
-              <Panel />
+              {panel === 'inventory' && <Inventory />}
+              {panel === 'craft' && <CraftingTable />}
+              {panel === 'battle' && <SpaceInvaders />}
+              {panel === 'map' && <WorldMap store={hudStore} course={course} onCourse={changeCourse} onWarp={warp} />}
             </div>
           </section>
         </div>

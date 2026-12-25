@@ -71,6 +71,17 @@
     "ready": "¡Listo! Abre el crafteo.",
     "marker": "objetivo"
   },
+  "map": {
+    "course": "Rumbo",
+    "setCourse": "Fijar rumbo",
+    "clearCourse": "Quitar rumbo",
+    "courseOnFoot": "Cuando despegues, la nave saldrá apuntando a este planeta.",
+    "courseInSpace": "Sigue la flecha en pantalla para llegar.",
+    "here": "estás aquí",
+    "youAreHere": "Estás en este planeta.",
+    "unvisited": "sin visitar",
+    "missing": "faltan {{count}}"
+  },
   "rarity": {
     "common": "Común",
     "uncommon": "Poco común",
@@ -247,7 +258,7 @@
       "boost": "Correr / impulso",
       "interact": "Subir a la nave / aterrizar",
       "warp": "Salto warp",
-      "panels": "Inventario / crafteo / batalla",
+      "panels": "Mapa / inventario / crafteo / batalla",
       "mouse": "Ratón",
       "click": "Clic",
       "space": "Espacio",
