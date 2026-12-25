@@ -188,6 +188,7 @@ export class WorldEngine {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.className = 'world-canvas';
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => this.surface?.redrawShadows());
     this.pixelRatio = Math.min(window.devicePixelRatio, options.touch ? 1.5 : 2);
 
     this.fader.className = 'world-fader';
