@@ -45,6 +45,18 @@ describe('GameContext reducer', () => {
     expect(next.log[0]?.key).toBe('log.crafted');
   });
 
+  it('keeps the pinned recipe until that recipe is crafted', () => {
+    const craft = (id: string) => ({ type: 'CRAFT' as const, payload: RECIPES.find((r) => r.id === id)! });
+    const pinned = gameReducer(
+      { ...initialState, inventory: { 'copper-ore': 2, 'iron-ore': 2, coal: 1 } },
+      { type: 'SET_GOAL', payload: 'smelt-iron' },
+    );
+
+    const other = gameReducer(pinned, craft('wire-copper'));
+    expect(other.goalRecipeId).toBe('smelt-iron');
+    expect(gameReducer(other, craft('smelt-iron')).goalRecipeId).toBeNull();
+  });
+
   it('adds battle rewards and increments mined stats', () => {
     const rewards = [
       { itemId: 'iron-ore', amount: 2 },

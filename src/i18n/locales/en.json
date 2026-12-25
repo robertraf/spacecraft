@@ -62,6 +62,15 @@
       "artifact": "Artifacts"
     }
   },
+  "goal": {
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "here": "here",
+    "more": "and {{count}} more",
+    "craftFirst": "Craft first: {{items}}",
+    "ready": "Ready! Open crafting.",
+    "marker": "goal"
+  },
   "rarity": {
     "common": "Common",
     "uncommon": "Uncommon",

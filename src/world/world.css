@@ -121,6 +121,22 @@
   font-weight: 700;
 }
 
+.hud-goal {
+  display: grid;
+  gap: 3px;
+  max-width: min(76vw, 320px);
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-left: 2px solid var(--hud-accent);
+  border-radius: 0 7px 7px 0;
+  background: rgba(5, 10, 18, 0.62);
+}
+
+.hud-goal strong { font-size: 0.85rem; }
+.hud-goal span { color: rgba(238, 244, 246, 0.8); }
+.hud-goal .here { color: var(--hud-accent); }
+.hud-goal small { margin-left: 6px; font-size: 0.75rem; opacity: 0.85; }
+
 .hud-meters {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
@@ -459,6 +475,13 @@
 
 @media (pointer: coarse) {
   .world-toasts { top: 110px; bottom: auto; }
+  .world.has-goal .world-toasts { top: 236px; }
+}
+
+/* On a phone held sideways the stick takes the space below the place name. */
+@media (pointer: coarse) and (max-height: 500px) {
+  .hud-goal { position: absolute; top: 18px; left: calc(200px + env(safe-area-inset-left)); margin-top: 0; }
+  .world.has-goal .world-toasts { top: 118px; left: calc(200px + env(safe-area-inset-left)); max-width: 45vw; }
 }
 
 @media (max-width: 720px) {

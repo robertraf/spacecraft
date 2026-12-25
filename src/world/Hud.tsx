@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { INVENTORY_SIZE, ITEMS, RARITY_COLORS, RECIPES } from '../data/gameData';
 import { PLANET_HAZARDS, hazardChance } from '../data/hazardData';
 import { useGame } from '../context/useGame';
+import GoalTracker from './GoalTracker';
 import type { Hud as HudState } from './engine/WorldEngine';
 
 export class HudStore {
@@ -77,6 +78,7 @@ export default function Hud({ store, touch, onInteract, onWarp }: HudProps) {
             {t('world.ship')} {Math.round(hud.ship.distance)} m
           </span>
         )}
+        {(onFoot || inSpace) && <GoalTracker planetId={onFoot ? hud.planetId : null} />}
       </div>
 
       <div className="hud-meters">
