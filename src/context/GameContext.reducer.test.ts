@@ -57,6 +57,35 @@ describe('GameContext reducer', () => {
     expect(gameReducer(other, craft('smelt-iron')).goalRecipeId).toBeNull();
   });
 
+  it('discards several items at once and brings them all back', () => {
+    const start = { ...initialState, inventory: { coal: 5, 'iron-ore': 3, diamond: 1 } };
+
+    const first = gameReducer(start, { type: 'DISCARD', payload: { coal: 4, 'iron-ore': 3 } });
+    expect(first.inventory).toEqual({ coal: 1, diamond: 1 });
+
+    const second = gameReducer(first, { type: 'DISCARD', payload: { coal: 1 } });
+    const undone = gameReducer(second, { type: 'UNDO_DISCARD' });
+    expect(undone.inventory).toEqual(start.inventory);
+    expect(gameReducer(undone, { type: 'UNDO_DISCARD' })).toBe(undone);
+  });
+
+  it('never discards, or gives back, more than there was', () => {
+    const start = { ...initialState, inventory: { coal: 2 } };
+
+    const next = gameReducer(start, { type: 'DISCARD', payload: { coal: 9, diamond: 1 } });
+    expect(next.inventory).toEqual({});
+    expect(gameReducer(next, { type: 'UNDO_DISCARD' }).inventory).toEqual({ coal: 2 });
+  });
+
+  it('keeps the discarded items on offer when there is no room for them', () => {
+    const full = { ...initialState, inventory: { stone: 39 }, discarded: { coal: 2 } };
+
+    const next = gameReducer(full, { type: 'UNDO_DISCARD' });
+    expect(next.inventory).toEqual({ stone: 39 });
+    expect(next.discarded).toEqual({ coal: 2 });
+    expect(next.log[0]?.key).toBe('log.noRoomToRestore');
+  });
+
   it('adds battle rewards and increments mined stats', () => {
     const rewards = [
       { itemId: 'iron-ore', amount: 2 },
