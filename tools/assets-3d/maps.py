@@ -53,6 +53,9 @@ for i,pal in enumerate(['041833 124273 2398ae b6cdac 697d74 efefec','140f19 3020
  a=n.stack([n.interp(t,n.linspace(-2,2,len(ch)),ch) for ch in zip(*colors)],-1)
  if i in (0,3):a+=n.maximum(terrain(c,9)-.67,0)[...,None]*83
  save('planet-'+names[i],a,500)
+ # Half size, for the discs in a planet's sky. Averaged in linear light, like the graphics card does.
+ small=(n.clip(a,0,255)**2.2).reshape(512,2,1024,2,3).mean((1,3))**(1/2.2)
+ save('sky-'+names[i],small,150)
 sky=Image.new('RGB',(4096,2048))
 for j,c in enumerate(n.array_split(sphere(2048),8,axis=1)):
  # reuse same noise volume across strips
