@@ -8,11 +8,12 @@
  * @module App
  */
 
-import { Suspense, lazy, useState, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConvexAuth } from 'convex/react';
-import { useAuthActions } from '@convex-dev/auth/react';
+import { useAuthActions, useAuthToken } from '@convex-dev/auth/react';
 import { GameProvider } from './context/GameContext';
+import { userIdFromToken } from './context/authUser';
 import { useGame } from './context/useGame';
 import PlanetView from './components/PlanetView';
 import StarMap from './components/StarMap';
@@ -103,6 +104,7 @@ function ClassicUI({ onEnterWorld }: { onEnterWorld: (() => void) | null }) {
 }
 
 function GameUI() {
+  const { isLoaded } = useGame();
   const [canUseWorld] = useState(supportsWorld);
   const [mode, setMode] = useState<ViewMode>(loadViewMode);
 
@@ -112,6 +114,7 @@ function GameUI() {
   };
 
   if (!canUseWorld || mode === 'classic') {
+    if (!isLoaded) return <LoadingScreen />;
     return <ClassicUI onEnterWorld={canUseWorld ? () => changeMode('world') : null} />;
   }
   return (
@@ -146,12 +149,25 @@ export default function App() {
     }
   }, [isLoading, isAuthenticated, signIn]);
 
-  if (isLoading || !isAuthenticated) {
+  const token = useAuthToken();
+  const userId = useMemo(() => (token ? userIdFromToken(token) : null), [token]);
+  const [playingAs, setPlayingAs] = useState<string | null>(null);
+  if (userId && !playingAs) setPlayingAs(userId);
+
+  // Signing in, here or in another tab, changes the user. The Convex client
+  // only notices on its next token refresh, so it has to start over: until
+  // then this game would be read and saved as the wrong player.
+  const hasChangedUser = !!userId && !!playingAs && userId !== playingAs;
+  useEffect(() => {
+    if (hasChangedUser) window.location.reload();
+  }, [hasChangedUser]);
+
+  if (isLoading || !isAuthenticated || !userId || hasChangedUser) {
     return <LoadingScreen />;
   }
 
   return (
-    <GameProvider>
+    <GameProvider userId={userId}>
       <GameUI />
     </GameProvider>
   );

@@ -14,6 +14,7 @@ import { useAuthActions } from '@convex-dev/auth/react';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { useGame } from '../context/useGame';
+import { cancelHandoff } from '../context/progressStore';
 import { ITEMS, isAvatarArtifact } from '../data/gameData';
 import AvatarProfile from './AvatarProfile';
 
@@ -43,6 +44,7 @@ export default function AuthUpgrade() {
   const { signIn, signOut } = useAuthActions();
   const { isAuthenticated } = useConvexAuth();
   const { t } = useTranslation();
+  const { handOffProgress } = useGame();
   const me = useQuery(api.players.getMe);
   const [open, setOpen] = useState(false);
   const [flow, setFlow] = useState<'signUp' | 'signIn'>('signUp');
@@ -66,10 +68,12 @@ export default function AuthUpgrade() {
     }
     setLoading(true);
     setError('');
+    handOffProgress();
     try {
       await signIn('password', { email, password, flow });
       window.location.reload();
     } catch {
+      cancelHandoff();
       setError(
         flow === 'signUp'
           ? t('auth.signUpError')
@@ -93,6 +97,7 @@ export default function AuthUpgrade() {
   async function handleOAuthSignIn(provider: 'google') {
     setOauthLoading(provider);
     setError('');
+    handOffProgress();
     try {
       const { redirect } = await signIn(provider);
       if (redirect) {
@@ -101,6 +106,7 @@ export default function AuthUpgrade() {
       }
       window.location.reload();
     } catch {
+      cancelHandoff();
       setError(t('auth.oauthError'));
       setOauthLoading(null);
     }
