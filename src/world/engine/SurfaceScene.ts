@@ -80,6 +80,7 @@ export class SurfaceScene {
   private environment: THREE.WebGLRenderTarget | null = null;
   private depositCenter = '';
   private depositsCheckedAt = 0;
+  private shipCastShadow = true;
 
   private constructor(
     readonly planet: Planet,
@@ -100,6 +101,8 @@ export class SurfaceScene {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.autoUpdate = false;
+    this.redrawShadows();
     const shadowCamera = this.sun.shadow.camera;
     shadowCamera.left = shadowCamera.bottom = -SHADOW_RANGE;
     shadowCamera.right = shadowCamera.top = SHADOW_RANGE;
@@ -143,6 +146,14 @@ export class SurfaceScene {
     return groundHeight(this.biome, x, z);
   }
 
+  /**
+   * Has the shadow map drawn again with the next picture. Otherwise the last
+   * one is kept, so whatever changes a mesh with `castShadow` must call this.
+   */
+  redrawShadows(): void {
+    this.sun.shadow.needsUpdate = true;
+  }
+
   /** Moves the endless world to the player and advances everything that lives on it. */
   update(dt: number, time: number, player: THREE.Vector3, camera: THREE.Camera, pixelHeight: number, hasScanner: boolean): void {
     this.sky.position.copy(camera.position);
@@ -157,13 +168,20 @@ export class SurfaceScene {
     this.followDeposits(player, hasScanner);
     for (const view of this.deposits.values()) {
       view.shake = Math.max(0, view.shake - dt * 3);
-      view.object.rotation.z = Math.sin(time * 70) * 0.03 * view.shake;
+      const tilt = Math.sin(time * 70) * 0.03 * view.shake;
+      if (tilt !== view.object.rotation.z) this.redrawShadows();
+      view.object.rotation.z = tilt;
     }
+    if (this.ship.visible !== this.shipCastShadow) this.redrawShadows();
+    this.shipCastShadow = this.ship.visible;
 
-    // Moving the shadow in whole steps keeps its edges from crawling.
+    // Moving the shadow in whole steps keeps its edges from crawling, and most frames free of a redraw.
     const step = (SHADOW_RANGE * 2) / 2048 * 16;
-    this.sun.target.position.set(Math.round(player.x / step) * step, player.y, Math.round(player.z / step) * step);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDirection, 120);
+    const center = this.sun.target.position;
+    const [x, y, z] = [player.x, player.y, player.z].map(v => Math.round(v / step) * step);
+    if (x !== center.x || y !== center.y || z !== center.z) this.redrawShadows();
+    center.set(x, y, z);
+    this.sun.position.copy(center).addScaledVector(this.sunDirection, 120);
   }
 
   /** Pushes a walking player out of the ship and large scenery. */
@@ -213,6 +231,7 @@ export class SurfaceScene {
     deposit.charges -= 1;
     if (deposit.charges > 0) {
       view.object.scale.setScalar(deposit.scale * (0.7 + (0.3 * deposit.charges) / deposit.maxCharges));
+      this.redrawShadows();
       return false;
     }
     const generation = this.depleted.get(deposit.key)?.generation ?? 0;
@@ -551,6 +570,7 @@ export class SurfaceScene {
     }
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.castShadow) this.redrawShadows();
   }
 
   // -------------------------------------------------------------------------
@@ -599,6 +619,7 @@ export class SurfaceScene {
     object.rotation.y = deposit.rotation;
     object.scale.setScalar(deposit.scale);
     this.scene.add(object);
+    this.redrawShadows();
     this.deposits.set(deposit.key, {
       deposit,
       object,
@@ -611,6 +632,7 @@ export class SurfaceScene {
     // Geometry and materials are shared with every other deposit of its kind.
     this.deposits.get(key)?.object.removeFromParent();
     this.deposits.delete(key);
+    this.redrawShadows();
   }
 
   private oreMaterial(resourceId: string, template: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
