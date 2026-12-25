@@ -39,6 +39,17 @@ const CELL_H = CANVAS_H / GRID_ROWS;
 /** Game‑logic tick interval (ms). Rendering runs at screen refresh rate. */
 const BASE_TICK_MS = 80;
 
+/** Wait before a held direction starts repeating, so a tap moves one column (ms). */
+const MOVE_REPEAT_DELAY_MS = 180;
+
+/** Time between steps while a direction is held, before ship speed (ms). */
+const MOVE_REPEAT_MS = 110;
+
+/** Canvas pixels per CSS pixel, so sprites stay sharp on phone screens. */
+const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 3);
+
+const MOVE_KEYS: Record<string, -1 | 1> = { arrowleft: -1, a: -1, arrowright: 1, d: 1 };
+
 // ---------------------------------------------------------------------------
 // Internal mutable types
 // ---------------------------------------------------------------------------
@@ -110,8 +121,8 @@ export default function SpaceInvaders() {
     teleportTimer: 0,
   });
 
-  // Input state — accumulated between frames
-  const keysDown = useRef<Set<string>>(new Set());
+  // Direction being held on the keyboard or the on-screen buttons
+  const heldMove = useRef<{ dir: -1 | 1; nextStepAt: number } | null>(null);
 
   // Animation handles
   const rafId = useRef(0);
@@ -151,19 +162,11 @@ export default function SpaceInvaders() {
     if (!ctx) return;
     const s = gs.current;
 
-    // Clear
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.setTransform(PIXEL_RATIO, 0, 0, PIXEL_RATIO, 0, 0);
 
-    // Grid lines (subtle)
-    ctx.strokeStyle = 'rgba(99, 102, 241, 0.06)';
-    ctx.lineWidth = 0.5;
-    for (let c = 1; c < GRID_COLS; c++) {
-      ctx.beginPath();
-      ctx.moveTo(c * CELL_W, 0);
-      ctx.lineTo(c * CELL_W, CANVAS_H);
-      ctx.stroke();
-    }
+    // Clear
+    ctx.fillStyle = '#03040a';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
     // Aliens
     ctx.textAlign = 'center';
@@ -181,8 +184,8 @@ export default function SpaceInvaders() {
     // Player bullets
     for (const b of s.playerBullets) {
       const x = b.col * CELL_W + CELL_W / 2;
-      ctx.fillStyle = '#22c55e';
-      ctx.shadowColor = '#22c55e';
+      ctx.fillStyle = '#5ff2dc';
+      ctx.shadowColor = '#5ff2dc';
       ctx.shadowBlur = 8;
       ctx.fillRect(x - 2, b.y, 4, 12);
     }
@@ -204,7 +207,7 @@ export default function SpaceInvaders() {
     const shipX = s.shipCol * CELL_W + CELL_W / 2;
     const shipY = (GRID_ROWS - 1) * CELL_H + CELL_H / 2;
     ctx.font = '26px serif';
-    ctx.shadowColor = 'rgba(99, 102, 241, 0.6)';
+    ctx.shadowColor = 'rgba(95, 242, 220, 0.6)';
     ctx.shadowBlur = 10;
     ctx.fillText('🚀', shipX, shipY);
     ctx.shadowBlur = 0;
@@ -212,19 +215,19 @@ export default function SpaceInvaders() {
     // HUD bar at top
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(0, 0, CANVAS_W, 22);
-    ctx.font = 'bold 11px monospace';
-    ctx.fillStyle = '#fbbf24';
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#eef4f6';
     ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${s.score}`, 6, 15);
-    ctx.fillStyle = '#818cf8';
+    ctx.fillText(`${t('battle.score')} ${s.score}`, 8, 15);
+    ctx.fillStyle = '#5ff2dc';
     ctx.textAlign = 'center';
-    ctx.fillText(`WAVE ${s.wave}`, CANVAS_W / 2, 15);
+    ctx.fillText(`${t('battle.wave')} ${s.wave}`, CANVAS_W / 2, 15);
     ctx.fillStyle = '#ef4444';
     ctx.textAlign = 'right';
-    ctx.fillText('❤️'.repeat(Math.max(0, s.lives)), CANVAS_W - 6, 15);
+    ctx.fillText('❤️'.repeat(Math.max(0, s.lives)), CANVAS_W - 8, 15);
 
     ctx.textAlign = 'center';
-  }, []);
+  }, [t]);
 
   // ---------------------------------------------------------------------------
   // Render loop (requestAnimationFrame)
@@ -241,12 +244,12 @@ export default function SpaceInvaders() {
     s.playerBullets = s.playerBullets.filter(b => b.y > -10);
     s.alienBullets = s.alienBullets.filter(b => b.y < CANVAS_H + 10);
 
-    // Process keyboard input
-    if (keysDown.current.has('ArrowLeft') || keysDown.current.has('a')) {
-      s.shipCol = Math.max(0, s.shipCol - s.shipSpeed);
-    }
-    if (keysDown.current.has('ArrowRight') || keysDown.current.has('d')) {
-      s.shipCol = Math.min(GRID_COLS - 1, s.shipCol + s.shipSpeed);
+    // Repeat the held direction
+    const held = heldMove.current;
+    const now = performance.now();
+    if (held && now >= held.nextStepAt) {
+      s.shipCol = Math.max(0, Math.min(GRID_COLS - 1, s.shipCol + held.dir));
+      held.nextStepAt = now + MOVE_REPEAT_MS / s.shipSpeed;
     }
 
     drawFrame();
@@ -392,6 +395,7 @@ export default function SpaceInvaders() {
     stopLoop();
     const s = gs.current;
     s.phase = 'playing';
+    heldMove.current = null;
     s.wave = wave;
     s.aliens = spawnWave(wave);
     s.playerBullets = [];
@@ -445,9 +449,18 @@ export default function SpaceInvaders() {
   const moveShip = useCallback((dir: -1 | 1) => {
     const s = gs.current;
     if (s.phase !== 'playing') return;
-    s.shipCol = Math.max(0, Math.min(GRID_COLS - 1, s.shipCol + dir * s.shipSpeed));
+    s.shipCol = Math.max(0, Math.min(GRID_COLS - 1, s.shipCol + dir));
     haptics.tap();
   }, [haptics]);
+
+  const holdMove = useCallback((dir: -1 | 1) => {
+    moveShip(dir);
+    heldMove.current = { dir, nextStepAt: performance.now() + MOVE_REPEAT_DELAY_MS };
+  }, [moveShip]);
+
+  const releaseMove = useCallback((dir?: -1 | 1) => {
+    if (dir === undefined || heldMove.current?.dir === dir) heldMove.current = null;
+  }, []);
 
   const teleport = useCallback(() => {
     const s = gs.current;
@@ -473,15 +486,27 @@ export default function SpaceInvaders() {
   // ---------------------------------------------------------------------------
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      keysDown.current.add(e.key);
-      if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); shoot(); }
-      if (e.key === 't') teleport();
+      // Outside a fight, the keys belong to the page and its buttons.
+      if (gs.current.phase !== 'playing') return;
+      const key = e.key.toLowerCase();
+      if (key in MOVE_KEYS) { e.preventDefault(); if (!e.repeat) holdMove(MOVE_KEYS[key]); }
+      if (key === ' ' || key === 'arrowup') { e.preventDefault(); shoot(); }
+      if (key === 't') teleport();
     };
-    const onUp = (e: KeyboardEvent) => keysDown.current.delete(e.key);
+    const onUp = (e: KeyboardEvent) => {
+      const dir = MOVE_KEYS[e.key.toLowerCase()];
+      if (dir) releaseMove(dir);
+    };
+    const onBlur = () => releaseMove();
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
-    return () => { window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp); };
-  }, [shoot, teleport]);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [shoot, teleport, holdMove, releaseMove]);
 
   // ---------------------------------------------------------------------------
   // Input: touch (on canvas)
@@ -504,6 +529,24 @@ export default function SpaceInvaders() {
     else { shoot(); }
   }, [shoot, moveShip]);
 
+  const moveButtonProps = (dir: -1 | 1) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      holdMove(dir);
+    },
+    onPointerUp: () => releaseMove(dir),
+    onPointerCancel: () => releaseMove(dir),
+  });
+
+  const bonusLabels = [
+    bonuses.extraBullets > 0 && `⛏️ +${bonuses.extraBullets} ${t('battle.bonusExtraBullets')}`,
+    bonuses.piercing && `⚡ ${t('battle.bonusPiercing')}`,
+    bonuses.extraLives > 0 && `🛡️ +${bonuses.extraLives} ${t('battle.bonusExtraLives')}`,
+    bonuses.shipSpeed > 1 && `🚀 ${t('battle.bonusFastShip')}`,
+    bonuses.damageMultiplier > 1 && `🌀 x${bonuses.damageMultiplier} ${t('battle.bonusDamage')}`,
+    bonuses.teleportCooldown > 0 && `✨ ${t('battle.bonusTeleport')}`,
+  ].filter(label => label !== false);
+
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
@@ -511,7 +554,7 @@ export default function SpaceInvaders() {
     <div className="space-invaders">
       {uiPhase !== 'playing' && (
         <div className="si-header">
-          <h3>👾 {t('battle.title')}</h3>
+          <h3>{t('battle.title')}</h3>
           {uiHighScore > 0 && (
             <div className="si-high-score">{t('battle.highScore')}: {uiHighScore}</div>
           )}
@@ -525,43 +568,48 @@ export default function SpaceInvaders() {
           </div>
           <p className="si-start-desc">{t('battle.description', { planet: t(`planets.${currentPlanet.id}.name`) })}</p>
 
-          {equipment.length > 0 && (
+          {bonusLabels.length > 0 && (
             <div className="si-bonuses">
               <h4>{t('battle.equipmentBonuses')}</h4>
-              {bonuses.extraBullets > 0 && <span className="si-bonus">⛏️ +{bonuses.extraBullets} {t('battle.bonusExtraBullets')}</span>}
-              {bonuses.piercing && <span className="si-bonus">⚡ {t('battle.bonusPiercing')}</span>}
-              {bonuses.extraLives > 0 && <span className="si-bonus">🛡️ +{bonuses.extraLives} {t('battle.bonusExtraLives')}</span>}
-              {bonuses.shipSpeed > 1 && <span className="si-bonus">🚀 {t('battle.bonusFastShip')}</span>}
-              {bonuses.damageMultiplier > 1 && <span className="si-bonus">🌀 x{bonuses.damageMultiplier} {t('battle.bonusDamage')}</span>}
-              {bonuses.teleportCooldown > 0 && <span className="si-bonus">✨ {t('battle.bonusTeleport')}</span>}
+              {bonusLabels.map(label => <span key={label} className="si-bonus">{label}</span>)}
             </div>
           )}
 
           <button className="si-start-btn" onClick={startGame}>
-            🎮 {t('battle.start')}
+            {t('battle.start')}
           </button>
         </div>
       )}
 
       {uiPhase === 'playing' && (
-        <>
+        <div className="si-arena">
           <canvas
             ref={canvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
+            width={CANVAS_W * PIXEL_RATIO}
+            height={CANVAS_H * PIXEL_RATIO}
             className="si-canvas"
+            role="img"
+            aria-label={t('battle.title')}
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
           />
+          <p className="si-keys">
+            {t('battle.keys')}
+            {bonuses.teleportCooldown > 0 && ` · ${t('battle.keysTeleport')}`}
+          </p>
           <div className="si-controls">
-            <button className="si-ctrl-btn" onClick={() => moveShip(-1)}>⬅️</button>
-            <button className="si-ctrl-btn si-fire-btn" onClick={shoot}>🔥</button>
-            <button className="si-ctrl-btn" onClick={() => moveShip(1)}>➡️</button>
+            <button className="si-ctrl-btn" aria-label={t('battle.moveLeft')} {...moveButtonProps(-1)}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M16 4v16L5 12z" /></svg>
+            </button>
+            <button className="si-ctrl-btn" aria-label={t('battle.moveRight')} {...moveButtonProps(1)}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M8 4v16l11-8z" /></svg>
+            </button>
+            <button className="si-ctrl-btn si-fire-btn" onPointerDown={shoot}>{t('battle.shoot')}</button>
             {bonuses.teleportCooldown > 0 && (
-              <button className="si-ctrl-btn si-teleport-btn" onClick={teleport}>✨</button>
+              <button className="si-ctrl-btn" onPointerDown={teleport}>{t('battle.teleport')}</button>
             )}
           </div>
-        </>
+        </div>
       )}
 
       {uiPhase === 'wave-clear' && (
@@ -570,10 +618,10 @@ export default function SpaceInvaders() {
           <h3>{t('battle.waveClear', { wave: uiWave })}</h3>
           <p>{t('battle.score')}: {uiScore}</p>
           <button className="si-start-btn" onClick={nextWave}>
-            {t('battle.nextWave')} →
+            {t('battle.nextWave')}
           </button>
           <button className="si-collect-btn" onClick={collectRewards}>
-            🎁 {t('battle.collectRewards')}
+            {t('battle.collectRewards')}
           </button>
         </div>
       )}
@@ -585,11 +633,11 @@ export default function SpaceInvaders() {
           <p>{t('battle.finalScore', { score: uiScore, wave: uiWave })}</p>
           {uiWave > 1 && (
             <button className="si-collect-btn" onClick={collectRewards}>
-              🎁 {t('battle.collectRewards')}
+              {t('battle.collectRewards')}
             </button>
           )}
           <button className="si-start-btn" onClick={startGame}>
-            🔄 {t('battle.playAgain')}
+            {t('battle.playAgain')}
           </button>
         </div>
       )}

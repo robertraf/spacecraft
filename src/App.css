@@ -11,26 +11,19 @@
 
 /* ===== HEADER ===== */
 .game-header {
-  text-align: center;
   padding: 16px 16px 8px;
-  background: linear-gradient(180deg, rgba(99,102,241,0.15) 0%, transparent 100%);
+  background: linear-gradient(180deg, rgba(95, 242, 220, 0.15) 0%, transparent 100%);
 }
 
 .game-header h1 {
   font-size: 1.6rem;
   font-weight: 800;
   letter-spacing: -0.5px;
-  background: linear-gradient(135deg, #818cf8, #6366f1, #a78bfa);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
 }
 
 .subtitle {
   font-size: 0.75rem;
   color: var(--text-muted);
-  letter-spacing: 2px;
-  text-transform: uppercase;
 }
 
 /* ===== MAIN CONTENT ===== */
@@ -58,8 +51,10 @@
 .nav-tab {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   background: none;
   color: var(--text-muted);
   font-size: 0.75rem;
@@ -70,7 +65,7 @@
 
 .nav-tab.active {
   color: var(--accent);
-  background: rgba(99,102,241,0.1);
+  background: rgba(95, 242, 220, 0.1);
 }
 
 /* ===== PLANET VIEW ===== */
@@ -143,8 +138,8 @@
   font-size: 1.1rem;
   font-weight: 700;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--accent), #4f46e5);
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
   transition: all 0.2s;
   position: relative;
   overflow: hidden;
@@ -152,7 +147,7 @@
 
 .mine-button:hover:not(:disabled) {
   transform: scale(1.02);
-  box-shadow: 0 4px 20px var(--accent-glow);
+  box-shadow: 0 4px 20px rgba(240, 89, 43, 0.3);
 }
 
 .mine-button:active:not(:disabled) {
@@ -216,9 +211,9 @@
 }
 
 @keyframes mineFlash {
-  0% { box-shadow: 0 0 0 rgba(99,102,241,0); }
-  50% { box-shadow: 0 0 30px rgba(99,102,241,0.4), 0 0 60px rgba(99,102,241,0.2); }
-  100% { box-shadow: 0 0 0 rgba(99,102,241,0); }
+  0% { box-shadow: 0 0 0 rgba(95, 242, 220, 0); }
+  50% { box-shadow: 0 0 30px rgba(95, 242, 220, 0.4), 0 0 60px rgba(95, 242, 220, 0.2); }
+  100% { box-shadow: 0 0 0 rgba(95, 242, 220, 0); }
 }
 
 .mine-button.strike-anim {
@@ -357,7 +352,7 @@
 
 .planet-card.current {
   border-color: var(--accent);
-  background: rgba(99,102,241,0.1);
+  background: rgba(95, 242, 220, 0.1);
 }
 
 .planet-card.unvisited {
@@ -403,15 +398,15 @@
   top: 6px;
   right: 6px;
   background: var(--accent);
-  color: white;
-  font-size: 0.55rem;
+  color: var(--on-accent);
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .traveling-badge {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--warning);
   animation: pulse 1s infinite;
 }
@@ -437,7 +432,7 @@
 
 .inventory-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), #a78bfa);
+  background: var(--accent);
   border-radius: 3px;
   transition: width 0.3s;
 }
@@ -445,9 +440,9 @@
 .equipment-section {
   margin-bottom: 12px;
   padding: 10px;
-  background: rgba(99,102,241,0.08);
+  background: rgba(95, 242, 220, 0.08);
   border-radius: 10px;
-  border: 1px solid rgba(99,102,241,0.2);
+  border: 1px solid rgba(95, 242, 220, 0.2);
 }
 
 .equipment-section h4 {
@@ -477,13 +472,13 @@
 
 .equipped-item-row .btn-equip {
   flex: 0 0 auto;
-  font-size: 0.65rem;
-  padding: 3px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
 }
 
 .item-effect {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 
 .inventory-grid {
@@ -524,32 +519,38 @@
 }
 
 .item-effect-text {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .item-actions {
   display: flex;
-  gap: 4px;
-  margin-top: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
 }
 
-.btn-equip {
+.btn-equip,
+.btn-discard {
   flex: 1;
-  padding: 4px 8px;
-  font-size: 0.7rem;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
   font-weight: 600;
-  border-radius: 6px;
-  background: var(--accent);
-  color: white;
+  border-radius: 8px;
+  background: rgba(95, 242, 220, 0.14);
+  color: var(--accent);
 }
 
 .btn-discard {
-  padding: 4px 8px;
-  font-size: 0.7rem;
-  border-radius: 6px;
-  background: rgba(239,68,68,0.15);
-  color: var(--error);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.btn-discard:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
 }
 
 .empty-inventory {
@@ -596,7 +597,7 @@
 }
 
 .crafting-group-count {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
   background: var(--bg-secondary);
@@ -625,12 +626,8 @@
 }
 
 .recipe-card.craftable {
-  border-color: var(--success);
-  background: rgba(34,197,94,0.05);
-}
-
-.recipe-card.locked {
-  opacity: 0.7;
+  border-color: rgba(95, 242, 220, 0.45);
+  background: rgba(95, 242, 220, 0.05);
 }
 
 .recipe-card.owned {
@@ -671,7 +668,7 @@
 }
 
 .owned-badge {
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   line-height: 1;
   text-transform: uppercase;
   letter-spacing: 0.3px;
@@ -683,7 +680,7 @@
 }
 
 .output-effect {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
@@ -697,7 +694,7 @@
 .recipe-ingredient {
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   background: var(--bg-secondary);
 }
 
@@ -706,7 +703,7 @@
 }
 
 .recipe-ingredient.need {
-  color: var(--error);
+  color: #fca5a5;
 }
 
 .craft-button {
@@ -715,8 +712,8 @@
   font-size: 0.85rem;
   font-weight: 700;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--success), #16a34a);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   transition: all 0.2s;
 }
 
@@ -732,8 +729,7 @@
 }
 
 .craft-button:hover:not(:disabled) {
-  transform: scale(1.01);
-  box-shadow: 0 2px 12px rgba(34,197,94,0.3);
+  background: #8af7e7;
 }
 
 /* ===== AVATAR PROFILE ===== */
@@ -822,7 +818,7 @@
 }
 
 .avatar-slot-name {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.9px;
   color: var(--text-muted);
@@ -844,10 +840,10 @@
 .rarity-rare { border-color: var(--rarity-rare); }
 .rarity-legendary { border-color: var(--rarity-legendary); box-shadow: 0 0 8px rgba(245,158,11,0.2); }
 
-.rarity-text-common { color: var(--rarity-common); font-size: 0.7rem; }
-.rarity-text-uncommon { color: var(--rarity-uncommon); font-size: 0.7rem; }
-.rarity-text-rare { color: var(--rarity-rare); font-size: 0.7rem; }
-.rarity-text-legendary { color: var(--rarity-legendary); font-size: 0.7rem; }
+.rarity-text-common { color: var(--rarity-common); font-size: 0.75rem; }
+.rarity-text-uncommon { color: var(--rarity-uncommon); font-size: 0.75rem; }
+.rarity-text-rare { color: var(--rarity-rare); font-size: 0.75rem; }
+.rarity-text-legendary { color: var(--rarity-legendary); font-size: 0.75rem; }
 
 .rarity-border-common { border: 2px solid var(--rarity-common); }
 .rarity-border-uncommon { border: 2px solid var(--rarity-uncommon); }
@@ -879,7 +875,7 @@
 }
 
 .stat-label {
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -900,7 +896,7 @@
 }
 
 .log-entry {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   padding: 3px 8px;
   border-radius: 4px;
   animation: fadeIn 0.3s;
@@ -914,7 +910,7 @@
 .log-success { color: var(--success); background: rgba(34,197,94,0.08); }
 .log-warning { color: var(--warning); background: rgba(245,158,11,0.08); }
 .log-error { color: var(--error); background: rgba(239,68,68,0.08); }
-.log-info { color: var(--accent); background: rgba(99,102,241,0.08); }
+.log-info { color: var(--accent); background: rgba(95, 242, 220, 0.08); }
 
 /* ===== RESPONSIVE ===== */
 @media (min-width: 600px) {
@@ -983,8 +979,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: rgba(99,102,241,0.15);
-  border: 1px solid rgba(99,102,241,0.3);
+  background: rgba(95, 242, 220, 0.15);
+  border: 1px solid rgba(95, 242, 220, 0.3);
   font-size: 1rem;
   display: flex;
   align-items: center;
@@ -996,7 +992,7 @@
 }
 
 .auth-upgrade-btn:hover {
-  background: rgba(99,102,241,0.25);
+  background: rgba(95, 242, 220, 0.25);
   border-color: var(--accent);
 }
 
@@ -1089,15 +1085,19 @@
   max-width: 560px;
 }
 
+.auth-modal.profile-mode > .auth-btn {
+  width: calc(100% - 52px);
+}
+
 .auth-modal-close {
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
   background: rgba(255,255,255,0.08);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 0.8rem;
   display: flex;
   align-items: center;
@@ -1105,6 +1105,7 @@
 }
 
 .auth-modal h2 {
+  padding-right: 44px;
   font-size: 1.2rem;
   font-weight: 700;
   margin-bottom: 8px;
@@ -1130,7 +1131,7 @@
 }
 
 .auth-divider {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -1163,13 +1164,13 @@
 }
 
 .auth-btn.primary {
-  background: linear-gradient(135deg, var(--accent), #4f46e5);
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
 }
 
 .auth-btn.primary:hover:not(:disabled) {
   transform: scale(1.01);
-  box-shadow: 0 4px 16px var(--accent-glow);
+  box-shadow: 0 4px 16px rgba(240, 89, 43, 0.3);
 }
 
 .auth-btn.primary:disabled {
@@ -1232,68 +1233,93 @@
 .si-score { color: var(--warning); font-weight: 700; }
 .si-wave { color: var(--accent); }
 .si-high-score {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 4px;
 }
 
-/* Canvas */
-.si-canvas {
+/* Battlefield. --si-chrome is the height taken by everything but the canvas. */
+.si-arena {
+  --si-chrome: 370px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  max-width: 360px;
-  /* Constrain height so controls stay visible above the fixed navbar.
-     svh = small viewport height (excludes browser chrome on mobile).
-     160px = game-main padding (8) + gap (8) + controls height (~80) + nav (60) + margin (4) */
-  max-height: calc(100svh - 160px);
+}
+
+.si-canvas {
+  width: min(100%, 360px, max(135px, calc((100svh - var(--si-chrome)) * 0.75)));
   aspect-ratio: 3 / 4;
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(95, 242, 220, 0.2);
   border-radius: 12px;
   touch-action: none;
   user-select: none;
-  image-rendering: auto;
 }
 
-/* Controls */
+.si-keys {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
 .si-controls {
-  display: flex;
+  display: none;
+  align-items: center;
   gap: 12px;
-  justify-content: center;
+  width: min(100%, 360px);
 }
 
 .si-ctrl-btn {
-  width: 56px;
-  height: 56px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: var(--bg-card);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 1.3rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.si-ctrl-btn svg {
+  display: block;
+  width: 24px;
+  margin: auto;
+  fill: currentColor;
 }
 
 .si-ctrl-btn:active {
-  transform: scale(0.9);
-  background: rgba(99, 102, 241, 0.2);
+  background: rgba(95, 242, 220, 0.35);
 }
 
 .si-fire-btn {
-  width: 72px;
-  height: 72px;
-  background: linear-gradient(135deg, var(--accent), #4f46e5);
+  width: 76px;
+  height: 76px;
+  margin-left: auto;
   border-color: var(--accent);
-  font-size: 1.5rem;
 }
 
-.si-teleport-btn {
-  background: rgba(245, 158, 11, 0.15);
-  border-color: rgba(245, 158, 11, 0.3);
+@media (pointer: coarse) {
+  .si-keys { display: none; }
+  .si-controls { display: flex; }
 }
 
-.si-teleport-btn.cooldown {
-  opacity: 0.4;
+/* Phones held sideways: the buttons go beside the battlefield. */
+@media (pointer: coarse) and (max-height: 500px) {
+  .si-arena {
+    --si-chrome: 120px;
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  .si-controls {
+    flex-wrap: wrap;
+    width: 152px;
+  }
+
+  .si-fire-btn { margin-left: 0; }
 }
 
 /* Start screen */
@@ -1325,8 +1351,8 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px;
-  background: rgba(99, 102, 241, 0.08);
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  background: rgba(95, 242, 220, 0.08);
+  border: 1px solid rgba(95, 242, 220, 0.2);
   border-radius: 10px;
   width: 100%;
 }
@@ -1350,14 +1376,14 @@
   font-size: 1rem;
   font-weight: 700;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--accent), #4f46e5);
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
   transition: all 0.2s;
 }
 
 .si-start-btn:hover {
   transform: scale(1.02);
-  box-shadow: 0 4px 20px var(--accent-glow);
+  box-shadow: 0 4px 20px rgba(240, 89, 43, 0.3);
 }
 
 .si-collect-btn {
@@ -1366,14 +1392,13 @@
   font-size: 0.9rem;
   font-weight: 600;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--success), #16a34a);
-  color: white;
+  background: rgba(95, 242, 220, 0.14);
+  color: var(--accent);
   transition: all 0.2s;
 }
 
 .si-collect-btn:hover {
-  transform: scale(1.02);
-  box-shadow: 0 2px 12px rgba(34, 197, 94, 0.3);
+  background: rgba(95, 242, 220, 0.24);
 }
 
 /* Wave clear / Game over overlays */
@@ -1418,11 +1443,12 @@ body::before {
 
 /* ===== ENTER 3D WORLD ===== */
 .enter-world-btn {
-  margin-top: 8px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-radius: 9px;
+  background: var(--action);
+  color: var(--on-action);
   font-size: 0.85rem;
   font-weight: 600;
 }

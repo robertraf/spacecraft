@@ -33,6 +33,7 @@
     "equipped": "Equipped:",
     "equip": "Equip",
     "unequip": "Unequip",
+    "discard": "Discard",
     "empty": "Your inventory is empty. Go mine!"
   },
   "avatar": {
@@ -61,13 +62,19 @@
       "artifact": "Artifacts"
     }
   },
+  "rarity": {
+    "common": "Common",
+    "uncommon": "Uncommon",
+    "rare": "Rare",
+    "legendary": "Legendary"
+  },
   "auth": {
     "saveProgress": "Save progress",
     "signIn": "Sign in",
     "signUpDesc": "Create an account to save your progress across all your devices.",
     "signInDesc": "Sign in to restore your saved progress.",
     "linkedAccount": "Linked account",
-    "autoSave": "Your progress is automatically saved to <1>{{email}}</1>",
+    "autoSave": "Your progress is saved automatically to {{email}}.",
     "signOut": "Sign out",
     "viewProfile": "View profile",
     "backToAccount": "Back to account",
@@ -114,7 +121,7 @@
   },
   "battle": {
     "title": "Space Invaders",
-    "description": "Defend {{planet}} from alien invaders! Your equipment gives you battle bonuses.",
+    "description": "Defend {{planet}} from alien invaders!",
     "start": "Start Battle",
     "score": "Score",
     "wave": "Wave",
@@ -131,7 +138,13 @@
     "bonusExtraLives": "extra lives",
     "bonusFastShip": "Fast ship",
     "bonusDamage": "damage",
-    "bonusTeleport": "Teleport ability"
+    "bonusTeleport": "Teleport ability",
+    "keys": "← → to move · Space to shoot",
+    "keysTeleport": "T to teleport",
+    "moveLeft": "Move left",
+    "moveRight": "Move right",
+    "shoot": "Shoot",
+    "teleport": "Jump"
   },
   "items": {
     "iron-ore": { "name": "Iron Ore" },
