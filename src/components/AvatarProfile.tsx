@@ -30,7 +30,7 @@ export default function AvatarProfile() {
 
   return (
     <section className="avatar-profile">
-      <h3>🧑‍🚀 {t('avatar.title')}</h3>
+      <h3>{t('avatar.title')}</h3>
 
       <div className="avatar-stage">
         {aura && <span className="avatar-layer avatar-aura">{ITEMS[aura].emoji}</span>}

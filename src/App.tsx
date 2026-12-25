@@ -61,7 +61,7 @@ function ClassicUI({ onEnterWorld }: { onEnterWorld: (() => void) | null }) {
         </div>
         {onEnterWorld && (
           <button className="enter-world-btn" onClick={onEnterWorld}>
-            🧑‍🚀 {t('world.enter3d')}
+            {t('world.enter3d')}
           </button>
         )}
         <div className="stats-bar">
@@ -93,7 +93,8 @@ function ClassicUI({ onEnterWorld }: { onEnterWorld: (() => void) | null }) {
             className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
             onClick={() => { if (tab.id !== activeTab) { haptics.tap(); setActiveTab(tab.id); } }}
           >
-            {tab.emoji} {t(tab.labelKey)}
+            <span aria-hidden>{tab.emoji}</span>
+            <span>{t(tab.labelKey)}</span>
           </button>
         ))}
       </nav>

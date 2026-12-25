@@ -33,6 +33,7 @@
     "equipped": "Equipado:",
     "equip": "Equipar",
     "unequip": "Desequipar",
+    "discard": "Descartar",
     "empty": "Tu inventario está vacío. ¡Ve a minar!"
   },
   "avatar": {
@@ -61,13 +62,19 @@
       "artifact": "Artefactos"
     }
   },
+  "rarity": {
+    "common": "Común",
+    "uncommon": "Poco común",
+    "rare": "Raro",
+    "legendary": "Legendario"
+  },
   "auth": {
     "saveProgress": "Guardar progreso",
     "signIn": "Iniciar sesión",
     "signUpDesc": "Crea una cuenta para guardar tu progreso en todos tus dispositivos.",
     "signInDesc": "Inicia sesión para restaurar tu progreso guardado.",
     "linkedAccount": "Cuenta vinculada",
-    "autoSave": "Tu progreso se guarda automáticamente en <1>{{email}}</1>",
+    "autoSave": "Tu progreso se guarda automáticamente en la cuenta {{email}}.",
     "signOut": "Cerrar sesión",
     "viewProfile": "Ver perfil",
     "backToAccount": "Volver a la cuenta",
@@ -114,7 +121,7 @@
   },
   "battle": {
     "title": "Space Invaders",
-    "description": "¡Defiende {{planet}} de los invasores alienígenas! Tu equipo te da bonificaciones de batalla.",
+    "description": "¡Defiende {{planet}} de los invasores alienígenas!",
     "start": "Iniciar Batalla",
     "score": "Puntos",
     "wave": "Oleada",
@@ -131,7 +138,13 @@
     "bonusExtraLives": "vidas extra",
     "bonusFastShip": "Nave rápida",
     "bonusDamage": "daño",
-    "bonusTeleport": "Habilidad de teletransporte"
+    "bonusTeleport": "Habilidad de teletransporte",
+    "keys": "← → para moverte · Espacio para disparar",
+    "keysTeleport": "T para teletransportarte",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha",
+    "shoot": "Disparar",
+    "teleport": "Salto"
   },
   "items": {
     "iron-ore": { "name": "Mineral de Hierro" },

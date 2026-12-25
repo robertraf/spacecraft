@@ -59,7 +59,7 @@ export default function StarMap() {
               </div>
               <div className="planet-card-resources">
                 {planet.resources.map(r => (
-                  <span key={r} className="resource-mini-icon" title={r}>
+                  <span key={r} className="resource-mini-icon" title={t(`items.${r}.name`)}>
                     {ITEMS[r]?.emoji}
                   </span>
                 ))}

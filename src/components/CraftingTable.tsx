@@ -48,7 +48,7 @@ export default function CraftingTable() {
 
   return (
     <div className="crafting-table">
-      <h3>🔧 {t('crafting.title')}</h3>
+      <h3>{t('crafting.title')}</h3>
       <div className="crafting-groups">
         {CRAFTING_CATEGORY_ORDER.map((category) => {
           const recipes = recipesByCategory[category];
@@ -83,10 +83,10 @@ export default function CraftingTable() {
                         </span>
                         <div className="output-info">
                           <span className="output-name">
-                            {t(`items.${recipe.output}.name`)}
+                            {t(`items.${recipe.output}.name`)}{recipe.amount > 1 && ` ×${recipe.amount}`}
                             {owned && <span className="owned-badge">{t('crafting.ownedBadge')}</span>}
                           </span>
-                          <span className={`output-rarity rarity-text-${output.rarity}`}>{output.rarity}</span>
+                          <span className={`output-rarity rarity-text-${output.rarity}`}>{t(`rarity.${output.rarity}`)}</span>
                           {output.hasEffect && <span className="output-effect">{t(`items.${recipe.output}.effect`)}</span>}
                         </div>
                       </div>
@@ -97,7 +97,7 @@ export default function CraftingTable() {
                           const enough = have >= needed;
                           return (
                             <span key={itemId} className={`recipe-ingredient ${enough ? 'have' : 'need'}`}>
-                              {item.emoji} {have}/{needed}
+                              {item.emoji} {t(`items.${itemId}.name`)} {have}/{needed}
                             </span>
                           );
                         })}
@@ -108,10 +108,10 @@ export default function CraftingTable() {
                         disabled={disabled}
                       >
                         {owned
-                          ? `✅ ${t('crafting.alreadyOwned')}`
+                          ? t('crafting.alreadyOwned')
                           : craftable
-                            ? `⚒️ ${t('crafting.craft')}`
-                            : `🔒 ${t('crafting.missingMaterials')}`}
+                            ? t('crafting.craft')
+                            : t('crafting.missingMaterials')}
                       </button>
                     </div>
                   );

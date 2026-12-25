@@ -101,7 +101,7 @@ export interface BattleBonuses {
   piercing: boolean;
   /** Extra lives. */
   extraLives: number;
-  /** Ship movement speed bonus (cells per move). */
+  /** Divides the time between steps while a direction is held. */
   shipSpeed: number;
   /** Damage multiplier. */
   damageMultiplier: number;

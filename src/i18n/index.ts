@@ -32,4 +32,10 @@ i18n
     },
   });
 
+const syncDocumentLanguage = () => {
+  document.documentElement.lang = i18n.resolvedLanguage ?? 'en';
+};
+syncDocumentLanguage();
+i18n.on('languageChanged', syncDocumentLanguage);
+
 export default i18n;

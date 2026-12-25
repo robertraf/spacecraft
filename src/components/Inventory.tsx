@@ -44,7 +44,7 @@ export default function Inventory() {
 
   return (
     <div className="inventory">
-      <h3>🎒 {t('inventory.title', { count: totalItems, max: INVENTORY_SIZE })}</h3>
+      <h3>{t('inventory.title', { count: totalItems, max: INVENTORY_SIZE })}</h3>
       <div className="inventory-bar">
         <div className="inventory-fill" style={{ width: `${(totalItems / INVENTORY_SIZE) * 100}%` }} />
       </div>
@@ -94,7 +94,7 @@ export default function Inventory() {
                 {isEquippable && alreadyEquipped && (
                   <button className="btn-equip" onClick={() => handleUnequip(itemId)}>{t('inventory.unequip')}</button>
                 )}
-                <button className="btn-discard" onClick={() => handleDiscard(itemId)}>🗑️</button>
+                <button className="btn-discard" onClick={() => handleDiscard(itemId)}>{t('inventory.discard')}</button>
               </div>
             </div>
           );

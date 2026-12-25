@@ -216,14 +216,16 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
               </div>
             ))}
           </div>
-          <nav className="world-nav">
-            {PANELS.map(p => (
-              <button key={p.id} onClick={() => (panel === p.id ? closePanel() : openPanel(p.id))} aria-pressed={panel === p.id}>
-                <span aria-hidden>{p.emoji}</span>
-                {touch ? <span className="sr-only">{t(p.labelKey)}</span> : <>{t(p.labelKey)} <kbd>{p.key}</kbd></>}
-              </button>
-            ))}
-          </nav>
+          {!panel && (
+            <nav className="world-nav">
+              {PANELS.map(p => (
+                <button key={p.id} onClick={() => openPanel(p.id)}>
+                  <span aria-hidden>{p.emoji}</span>
+                  {touch ? <span className="sr-only">{t(p.labelKey)}</span> : <>{t(p.labelKey)} <kbd>{p.key}</kbd></>}
+                </button>
+              ))}
+            </nav>
+          )}
         </>
       )}
 
@@ -259,8 +261,19 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
       {Panel && (
         <div className="world-panel" onClick={event => event.target === event.currentTarget && closePanel()}>
           <section aria-label={t(openedPanel.labelKey)}>
-            <button className="world-panel-close" onClick={closePanel} aria-label={t('world.close')}>✕</button>
-            <Panel />
+            <header>
+              <nav className="world-panel-tabs">
+                {PANELS.map(p => (
+                  <button key={p.id} onClick={() => panel !== p.id && openPanel(p.id)} aria-current={panel === p.id}>
+                    {t(p.labelKey)}
+                  </button>
+                ))}
+              </nav>
+              <button className="world-panel-close" onClick={closePanel} aria-label={t('world.close')}>✕</button>
+            </header>
+            <div className="world-panel-body" key={panel}>
+              <Panel />
+            </div>
           </section>
         </div>
       )}

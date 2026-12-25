@@ -120,7 +120,7 @@ export default function AuthUpgrade() {
       {open && (
         <div className="auth-modal-overlay" onClick={handleClose}>
           <div className={`auth-modal ${showProfile ? 'profile-mode' : ''}`} onClick={e => e.stopPropagation()}>
-            <button className="auth-modal-close" onClick={handleClose}>✕</button>
+            <button className="auth-modal-close" onClick={handleClose} aria-label={t('world.close')}>✕</button>
 
             {showProfile ? (
               <>
