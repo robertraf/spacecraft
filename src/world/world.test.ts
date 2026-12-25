@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS, PLANETS, pickResource } from '../data/gameData';
 import { BIOMES, DEPOSIT_LOOKS } from './biomes';
 import { DEPOSIT_CELL, depositInCell, rareBonusAt } from './deposits';
+import { hash, noise2 } from './noise';
 import { TERRAIN_CELL, groundHeight, isFresh, latticeHeight, scrollGrid } from './terrain';
 
 function depositsAround(planetId: string, radius: number, hasScanner = false) {
@@ -49,6 +50,34 @@ describe('scrolling a grid', () => {
       expect(scrolled).toEqual(rebuilt);
     },
   );
+});
+
+describe('noise', () => {
+  /** The textbook version, which works out all four corners for every sample. */
+  const reference = (seed: number, x: number, y: number) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const corner = (cx: number, cy: number) => {
+      const angle = hash(seed, ix + cx, iy + cy) * Math.PI * 2;
+      return Math.cos(angle) * (x - ix - cx) + Math.sin(angle) * (y - iy - cy);
+    };
+    const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+    const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
+    const u = fade(x - ix);
+    const v = fade(y - iy);
+    return mix(mix(corner(0, 0), corner(1, 0), u), mix(corner(0, 1), corner(1, 1), u), v) * 1.5;
+  };
+
+  it('does not depend on which cells or seeds were read before', () => {
+    // Steps under and over a cell, on both sides of zero, with two seeds interleaved.
+    for (let i = -60; i < 60; i++) {
+      for (const seed of [11, 112]) {
+        for (const [x, y] of [[i * 0.3, i * -0.17], [i * 1.7, 4.2], [i * 0.3, i * -0.17]]) {
+          expect(noise2(seed, x, y)).toBeCloseTo(reference(seed, x, y), 12);
+        }
+      }
+    }
+  });
 });
 
 describe('terrain', () => {

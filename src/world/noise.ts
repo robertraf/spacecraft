@@ -16,9 +16,35 @@ export function hash(seed: number, x: number, y: number, salt = 0): number {
   return (h >>> 0) / 4294967296;
 }
 
-function gradient(seed: number, ix: number, iy: number, dx: number, dy: number): number {
-  const angle = hash(seed, ix, iy) * Math.PI * 2;
-  return Math.cos(angle) * dx + Math.sin(angle) * dy;
+/** The gradients at the four corners of one noise cell, as (x, y) pairs. */
+interface CornerGradients {
+  ix: number;
+  iy: number;
+  xy: Float64Array;
+}
+
+/**
+ * The last cell read for each seed. Neighbouring samples nearly always share a
+ * cell, and every octave has its own seed, so terrain rarely has to recompute one.
+ */
+const lastCell = new Map<number, CornerGradients>();
+
+function cornerGradients(seed: number, ix: number, iy: number): Float64Array {
+  let cell = lastCell.get(seed);
+  if (cell === undefined) {
+    cell = { ix: NaN, iy: NaN, xy: new Float64Array(8) };
+    lastCell.set(seed, cell);
+  }
+  if (cell.ix !== ix || cell.iy !== iy) {
+    cell.ix = ix;
+    cell.iy = iy;
+    for (let corner = 0; corner < 4; corner++) {
+      const angle = hash(seed, ix + (corner & 1), iy + (corner >> 1)) * Math.PI * 2;
+      cell.xy[corner * 2] = Math.cos(angle);
+      cell.xy[corner * 2 + 1] = Math.sin(angle);
+    }
+  }
+  return cell.xy;
 }
 
 function fade(t: number): number {
@@ -33,9 +59,9 @@ export function noise2(seed: number, x: number, y: number): number {
   const fy = y - iy;
   const u = fade(fx);
   const v = fade(fy);
-  const top = gradient(seed, ix, iy, fx, fy) * (1 - u) + gradient(seed, ix + 1, iy, fx - 1, fy) * u;
-  const bottom =
-    gradient(seed, ix, iy + 1, fx, fy - 1) * (1 - u) + gradient(seed, ix + 1, iy + 1, fx - 1, fy - 1) * u;
+  const g = cornerGradients(seed, ix, iy);
+  const top = (g[0] * fx + g[1] * fy) * (1 - u) + (g[2] * (fx - 1) + g[3] * fy) * u;
+  const bottom = (g[4] * fx + g[5] * (fy - 1)) * (1 - u) + (g[6] * (fx - 1) + g[7] * (fy - 1)) * u;
   return (top * (1 - v) + bottom * v) * 1.5;
 }
 
