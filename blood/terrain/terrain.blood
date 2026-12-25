@@ -1,0 +1,129 @@
+namespace terrain
+
+@overflow(wrap)
+fn hash01(seed: u32, x: u32, y: u32) -> f64 {
+    let h: u32 = (seed ^ 0x9e3779b9) * 0x85ebca6b
+    h = (h ^ x) * 0xcc9e2d51
+    h = ((h ^ (h >> 15)) + y) * 0x1b873593
+    h = (h ^ (h >> 13)) * 0x9e3779b1
+    h = h ^ (h >> 16)
+    h = h * 0xc2b2ae35
+    h = h ^ (h >> 13)
+    h.to_f64() / 4294967296.0
+}
+
+fn fade(t: f64) -> f64 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
+
+struct Cell { ix: i64, iy: i64, g: [f64; 8] }
+
+fn empty_cell() -> Cell { Cell { ix: std.i64.MIN, iy: 0, g: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] } }
+
+fn noise2(mut c: Cell, seed: u32, x: f64, y: f64) -> f64 {
+    let fx0 = std.f64.floor(x)
+    let fy0 = std.f64.floor(y)
+    let ix = fx0.to_i64()
+    let iy = fy0.to_i64()
+    if ix != c.ix || iy != c.iy {
+        c.ix = ix
+        c.iy = iy
+        for k in 0..4u64 {
+            let cx = ix + (k & 1).to_i64()
+            let cy = iy + (k >> 1).to_i64()
+            let angle = hash01(seed, (cx & 0xffffffff).to_u32(), (cy & 0xffffffff).to_u32()) * 6.283185307179586
+            c.g[k * 2] = std.f64.cos(angle)
+            c.g[k * 2 + 1] = std.f64.sin(angle)
+        }
+    }
+    let fx = x - fx0
+    let fy = y - fy0
+    let u = fade(fx)
+    let v = fade(fy)
+    let top = (c.g[0] * fx + c.g[1] * fy) * (1.0 - u) + (c.g[2] * (fx - 1.0) + c.g[3] * fy) * u
+    let bottom = (c.g[4] * fx + c.g[5] * (fy - 1.0)) * (1.0 - u) + (c.g[6] * (fx - 1.0) + c.g[7] * (fy - 1.0)) * u
+    (top * (1.0 - v) + bottom * v) * 1.5
+}
+
+fn fbm(mut cells: [Cell], seed: u32, x: f64, y: f64) -> f64 {
+    let sum = 0.0
+    let amplitude = 0.5
+    let frequency = 1.0
+    for i in 0..cells.len() {
+        sum += amplitude * noise2(mut cells[i], seed + i.to_u32() * 101, x * frequency, y * frequency)
+        amplitude *= 0.5
+        frequency *= 2.0
+    }
+    sum
+}
+
+fn smoothstep(from: f64, to: f64, value: f64) -> f64 {
+    let t = std.f64.min(1.0, std.f64.max(0.0, (value - from) / (to - from)))
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// One noise cell per octave, so neighbouring samples can share gradients.
+struct Cells { base: [Cell; 5], detail: [Cell; 2], extra: Cell }
+
+fn empty_cells() -> Cells {
+    Cells {
+        base: [empty_cell(), empty_cell(), empty_cell(), empty_cell(), empty_cell()],
+        detail: [empty_cell(), empty_cell()],
+        extra: empty_cell(),
+    }
+}
+
+/// Same formulas as `shapeHeight` in src/world/terrain.ts. `shape` follows the order of `SHAPES`
+/// in src/world/bloodTerrain.ts: hills, ridges, dunes, terraces.
+fn shape_height(mut c: Cells, shape: u32, seed: u32, relief: f64, x: f64, z: f64) -> f64 {
+    let base = fbm(mut c.base, seed, x / 150.0, z / 150.0)
+    let detail = fbm(mut c.detail, seed + 7, x / 22.0, z / 22.0) * 1.4
+    if shape == 1 {
+        let ridge = 1.0 - abs(noise2(mut c.extra, seed + 3, x / 95.0, z / 95.0))
+        return base * relief * 0.7 + (ridge * ridge - 0.55) * relief * 0.45 + detail
+    }
+    if shape == 2 {
+        let bend = noise2(mut c.extra, seed + 5, x / 80.0, z / 80.0) * 2.5
+        return base * relief + std.f64.sin(x / 17.0 + bend) * 1.5 + detail * 0.4
+    }
+    if shape == 3 {
+        let raw = (base * relief) / 4.0
+        let step = std.f64.floor(raw)
+        return (step + smoothstep(0.9, 1.0, raw - step)) * 4.0 + detail * 0.1
+    }
+    base * relief + detail
+}
+
+fn abs(x: f64) -> f64 { if x < 0.0 { -x } else { x } }
+
+/// Height at a lattice point, with the landing pad flattened.
+fn lattice_height(mut c: Cells, shape: u32, seed: u32, relief: f64, x: f64, z: f64) -> f64 {
+    let height = shape_height(mut c, shape, seed, relief, x, z)
+    let blend = smoothstep(11.0, 24.0, std.f64.sqrt(x * x + z * z))
+    height * blend + 0.4 * (1.0 - blend)
+}
+
+/// Fills `out` row by row with the heights of a `cols` by `rows` block of samples 2.5 m apart.
+@export("terrain_fill")
+pub fn terrain_fill(mut out: [f32], cols: u32, rows: u32, shape: u32, seed: u32, relief: f64, start_x: f64, start_z: f64) {
+    let cells = empty_cells()
+    for z in 0..rows {
+        for x in 0..cols {
+            let h = lattice_height(mut cells, shape, seed, relief, start_x + x.to_f64() * 2.5, start_z + z.to_f64() * 2.5)
+            out[(z * cols + x).to_u64()] = h.to_f32()
+        }
+    }
+}
+
+/// Keeps `terrain_fill` in the module: a build only includes what its entry function calls.
+@export("terrain_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let one: [f32; 1] = [0.0]
+        terrain_fill(mut one, 1, 1, 0, 11, 26.0, 0.0, 0.0)
+    }
+    1
+}
+
+test "the ship lands on a flat pad" {
+    let cells = empty_cells()
+    for shape in 0..4u32 { assert lattice_height(mut cells, shape, 11, 26.0, 0.0, 0.0) == 0.4 }
+}

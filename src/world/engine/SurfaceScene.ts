@@ -8,9 +8,10 @@
 import * as THREE from 'three';
 import { ITEMS, PLANETS, type Planet } from '../../data/gameData';
 import { BIOMES, DEPOSIT_LOOKS, type Biome, type DepositModel } from '../biomes';
+import { fillFresh, loadBloodTerrain } from '../bloodTerrain';
 import { DEPOSIT_CELL, DEPOSIT_RESPAWN_MS, depositInCell, depositKey, type Deposit } from '../deposits';
 import { hash } from '../noise';
-import { TERRAIN_CELL, groundHeight, isFresh, latticeHeight, scrollGrid } from '../terrain';
+import { TERRAIN_CELL, groundHeight, isFresh, scrollGrid } from '../terrain';
 import { bakedMesh, disposeTree, type Assets } from './assets';
 import { Beam, Chips, Drift } from './effects';
 
@@ -125,6 +126,7 @@ export class SurfaceScene {
       Promise.all(others.map(async p => [p.id, await assets.texture(`planet-${p.id}`)] as const)),
       Promise.all(depositModels.map(async name => [name, (await assets.model(name)) ?? fallbackDeposit()] as const)),
       Promise.all(PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`))),
+      loadBloodTerrain(),
     ]);
     const surface = new SurfaceScene(planet, new Map(deposits), ground, space, new Map(maps));
     if (ship) {
@@ -405,12 +407,7 @@ export class SurfaceScene {
     scrollGrid(heights, wide, 1, dx, dz);
     const startX = cx - (TERRAIN_SEGMENTS / 2) * TERRAIN_CELL;
     const startZ = cz - (TERRAIN_SEGMENTS / 2) * TERRAIN_CELL;
-    for (let z = 0; z < wide; z++) {
-      for (let x = 0; x < wide; x++) {
-        if (!isFresh(wide, x, z, dx, dz)) continue;
-        heights[z * wide + x] = latticeHeight(biome, startX + (x - 1) * TERRAIN_CELL, startZ + (z - 1) * TERRAIN_CELL);
-      }
-    }
+    fillFresh(biome, heights, wide, dx, dz, startX - TERRAIN_CELL, startZ - TERRAIN_CELL);
 
     const { position, normal, color, uv } = this.terrain.geometry.attributes as Record<string, THREE.BufferAttribute>;
     for (const attribute of [position, normal, color, uv]) {
