@@ -98,6 +98,9 @@ const HUD_INTERVAL_S = 0.1;
 /** Time between pictures while a panel covers the view. */
 const COVERED_INTERVAL_S = 0.1;
 
+/** A planet aimed at for this long is a likely destination, not one the view swept past. */
+const TARGET_HOLD_S = 2;
+
 type ToolName = 'tool-basic' | 'tool-pickaxe' | 'tool-electric' | 'tool-quantum';
 
 interface Tool {
@@ -159,6 +162,8 @@ export class WorldEngine {
   private warpTarget: string | null = null;
   private course: string | null = null;
   private navigation: ReturnType<SpaceScene['navigation']> = null;
+  /** How long the ship has pointed at the same planet. */
+  private targetTime = 0;
 
   private readonly cockpit = new THREE.Group();
   private stick: THREE.Object3D | null = null;
@@ -183,6 +188,7 @@ export class WorldEngine {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.className = 'world-canvas';
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => this.surface?.redrawShadows());
     this.pixelRatio = Math.min(window.devicePixelRatio, options.touch ? 1.5 : 2);
 
     this.fader.className = 'world-fader';
@@ -263,12 +269,14 @@ export class WorldEngine {
   /** Planet to guide the player to, or null to stop. */
   setCourse(planetId: string | null): void {
     this.course = planetId;
+    void this.prefetch();
   }
 
   /** Jumps to a planet picked on the map. */
   warpTo(planetId: string): void {
     if (this.phase !== 'space' || !this.loadout.equipment.includes('warp-drive')) return;
     this.warpTarget = planetId;
+    this.prefetchPlanet(planetId);
     this.enter('warp');
   }
 
@@ -368,6 +376,20 @@ export class WorldEngine {
     this.enter('space');
   }
 
+  /** Fetches in the background what the trip ahead needs, once the current scene has everything. */
+  private async prefetch(): Promise<void> {
+    if (this.phase === 'surface' && !savesData()) {
+      await this.audio.settled();
+      if (this.disposed || this.phase !== 'surface') return;
+      await SpaceScene.load(this.assets);
+    }
+    if (this.course && (this.phase === 'surface' || this.phase === 'space')) this.prefetchPlanet(this.course);
+  }
+
+  private prefetchPlanet(planetId: string): void {
+    if (!this.disposed && !savesData()) void SurfaceScene.prefetch(planetId, this.assets);
+  }
+
   private show(scene: THREE.Scene, far: number, near: number): void {
     scene.add(this.camera);
     this.scenePass.scene = scene;
@@ -393,6 +415,8 @@ export class WorldEngine {
       this.dig = null;
       this.yaw = 0;
       this.pitch = 0;
+      // The trip is certain now, so its files can load during the climb.
+      void SpaceScene.load(this.assets);
     }
     if (phase === 'surface') {
       this.audio.play('hatch');
@@ -402,8 +426,12 @@ export class WorldEngine {
       this.pitch = 0;
       this.fuel = 1;
     }
-    if (phase === 'entry') this.audio.play('entry');
+    if (phase === 'entry') {
+      this.audio.play('entry');
+      void SurfaceScene.prefetch(this.planetId, this.assets);
+    }
     if (phase === 'warp') this.audio.play('warp');
+    void this.prefetch();
   }
 
   private readonly frame = (now: number) => {
@@ -582,7 +610,15 @@ export class WorldEngine {
 
     const previous = this.navigation;
     this.navigation = space.navigation();
-    if (this.navigation && this.navigation.planetId !== previous?.planetId) this.audio.play('target', { volume: 0.5 });
+    if (this.navigation && this.navigation.planetId !== previous?.planetId) {
+      this.audio.play('target', { volume: 0.5 });
+      this.targetTime = 0;
+    }
+    const held = this.targetTime;
+    this.targetTime += dt;
+    if (this.navigation && held < TARGET_HOLD_S && this.targetTime >= TARGET_HOLD_S) {
+      this.prefetchPlanet(this.navigation.planetId);
+    }
 
     for (const action of this.input.takeActions()) {
       if (action === 'interact' && this.navigation?.canLand) {
@@ -999,6 +1035,11 @@ export class WorldEngine {
   private readonly onVisibility = () => {
     this.audio.setSuspended(document.hidden);
   };
+}
+
+/** Whether the player asked the browser to use less data. */
+function savesData(): boolean {
+  return (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 }
 
 function formatDistance(metres: number): string {

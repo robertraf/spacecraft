@@ -104,11 +104,13 @@ export class SpaceScene {
     this.scene.add(this.rocks);
   }
 
+  /** Every file the scene needs. Also called ahead of time, to have them ready. */
+  static load(assets: Assets): Promise<(THREE.Texture | null)[]> {
+    return Promise.all([assets.texture('space'), ...PLANETS.map(p => assets.texture(`planet-${p.id}`))]);
+  }
+
   static async create(assets: Assets): Promise<SpaceScene> {
-    const [space, ...maps] = await Promise.all([
-      assets.texture('space'),
-      ...PLANETS.map(p => assets.texture(`planet-${p.id}`)),
-    ]);
+    const [space, ...maps] = await SpaceScene.load(assets);
     return new SpaceScene(space, maps);
   }
 

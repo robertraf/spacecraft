@@ -109,6 +109,12 @@ export class AudioEngine {
     });
   }
 
+  /** Resolves once every sound asked for so far has loaded or failed. */
+  async settled(): Promise<void> {
+    await this.loadManifest();
+    await Promise.all(this.buffers.values());
+  }
+
   dispose(): void {
     clearTimeout(this.closing);
     this.started = false;
@@ -186,6 +192,7 @@ export class AudioEngine {
       .then(response => response.json() as Promise<Manifest>)
       .catch(error => {
         console.warn('World audio is unavailable', error);
+        this.manifest = null;
         return null;
       });
     return this.manifest;
@@ -197,7 +204,10 @@ export class AudioEngine {
       const { signal } = this.downloads;
       this.loading.add(name);
       pending = this.loadBuffer(name, signal).catch(error => {
-        if (!signal.aborted) console.warn(`Sound ${name} is unavailable`, error);
+        if (!signal.aborted) {
+          console.warn(`Sound ${name} is unavailable`, error);
+          this.buffers.delete(name);
+        }
         return null;
       }).finally(() => {
         if (!signal.aborted) this.loading.delete(name);

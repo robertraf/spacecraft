@@ -47,7 +47,8 @@ interface Props {
   chance: number;
   mesh: THREE.InstancedMesh;
   center: string;
-  colliders: { x: number; z: number; radius: number }[];
+  /** Scenery never moves, so its ground height is kept from when it was placed. */
+  colliders: { x: number; y: number; z: number; radius: number }[];
 }
 
 export interface DepositView {
@@ -80,6 +81,7 @@ export class SurfaceScene {
   private environment: THREE.WebGLRenderTarget | null = null;
   private depositCenter = '';
   private depositsCheckedAt = 0;
+  private shipCastShadow = true;
 
   private constructor(
     readonly planet: Planet,
@@ -100,6 +102,8 @@ export class SurfaceScene {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.autoUpdate = false;
+    this.redrawShadows();
     const shadowCamera = this.sun.shadow.camera;
     shadowCamera.left = shadowCamera.bottom = -SHADOW_RANGE;
     shadowCamera.right = shadowCamera.top = SHADOW_RANGE;
@@ -117,12 +121,12 @@ export class SurfaceScene {
   static async create(planetId: string, assets: Assets): Promise<SurfaceScene> {
     const planet = PLANETS.find(p => p.id === planetId) ?? PLANETS[0];
     const depositModels = [...new Set(planet.resources.map(id => DEPOSIT_LOOKS[id].model))];
-    const others = PLANETS.filter(p => p.id !== planet.id).slice(0, 2);
+    const others = neighbours(planet);
     const [ground, space, ship, maps, deposits, props] = await Promise.all([
       assets.texture(`ground-${planet.id}`, { repeat: true }),
       assets.texture('space'),
       assets.model('ship'),
-      Promise.all(others.map(async p => [p.id, await assets.texture(`planet-${p.id}`)] as const)),
+      Promise.all(others.map(async p => [p.id, await assets.texture(`sky-${p.id}`)] as const)),
       Promise.all(depositModels.map(async name => [name, (await assets.model(name)) ?? fallbackDeposit()] as const)),
       Promise.all(PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`))),
     ]);
@@ -139,8 +143,27 @@ export class SurfaceScene {
     return surface;
   }
 
+  /** Fetches the files only this planet has, so that {@link create} finds them ready. */
+  static async prefetch(planetId: string, assets: Assets): Promise<void> {
+    const planet = PLANETS.find(p => p.id === planetId) ?? PLANETS[0];
+    await Promise.all([
+      assets.texture(`ground-${planet.id}`, { repeat: true }),
+      ...neighbours(planet).map(p => assets.texture(`sky-${p.id}`)),
+      ...planet.resources.map(id => assets.model(DEPOSIT_LOOKS[id].model)),
+      ...PROP_LAYERS.map(layer => assets.model(`prop-${planet.id}-${layer.letter}`)),
+    ]);
+  }
+
   heightAt(x: number, z: number): number {
     return groundHeight(this.biome, x, z);
+  }
+
+  /**
+   * Has the shadow map drawn again with the next picture. Otherwise the last
+   * one is kept, so whatever changes a mesh with `castShadow` must call this.
+   */
+  redrawShadows(): void {
+    this.sun.shadow.needsUpdate = true;
   }
 
   /** Moves the endless world to the player and advances everything that lives on it. */
@@ -157,13 +180,20 @@ export class SurfaceScene {
     this.followDeposits(player, hasScanner);
     for (const view of this.deposits.values()) {
       view.shake = Math.max(0, view.shake - dt * 3);
-      view.object.rotation.z = Math.sin(time * 70) * 0.03 * view.shake;
+      const tilt = Math.sin(time * 70) * 0.03 * view.shake;
+      if (tilt !== view.object.rotation.z) this.redrawShadows();
+      view.object.rotation.z = tilt;
     }
+    if (this.ship.visible !== this.shipCastShadow) this.redrawShadows();
+    this.shipCastShadow = this.ship.visible;
 
-    // Moving the shadow in whole steps keeps its edges from crawling.
+    // Moving the shadow in whole steps keeps its edges from crawling, and most frames free of a redraw.
     const step = (SHADOW_RANGE * 2) / 2048 * 16;
-    this.sun.target.position.set(Math.round(player.x / step) * step, player.y, Math.round(player.z / step) * step);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDirection, 120);
+    const center = this.sun.target.position;
+    const [x, y, z] = [player.x, player.y, player.z].map(v => Math.round(v / step) * step);
+    if (x !== center.x || y !== center.y || z !== center.z) this.redrawShadows();
+    center.set(x, y, z);
+    this.sun.position.copy(center).addScaledVector(this.sunDirection, 120);
   }
 
   /** Pushes a walking player out of the ship and large scenery. */
@@ -181,7 +211,7 @@ export class SurfaceScene {
     }
     for (const { colliders } of this.props) {
       for (const c of colliders) {
-        if (feet < this.heightAt(c.x, c.z) + c.radius * 2.2) push(c.x, c.z, c.radius + 0.4);
+        if (feet < c.y + c.radius * 2.2) push(c.x, c.z, c.radius + 0.4);
       }
     }
     for (const { deposit } of this.deposits.values()) {
@@ -213,6 +243,7 @@ export class SurfaceScene {
     deposit.charges -= 1;
     if (deposit.charges > 0) {
       view.object.scale.setScalar(deposit.scale * (0.7 + (0.3 * deposit.charges) / deposit.maxCharges));
+      this.redrawShadows();
       return false;
     }
     const generation = this.depleted.get(deposit.key)?.generation ?? 0;
@@ -546,11 +577,12 @@ export class SurfaceScene {
         const size = THREE.MathUtils.lerp(layer.scale[0], layer.scale[1], roll(3));
         rotation.setFromAxisAngle(up, roll(4) * Math.PI * 2);
         mesh.setMatrixAt(count++, matrix.compose(position, rotation, scale.setScalar(size)));
-        if (layer.collider) props.colliders.push({ x: position.x, z: position.z, radius: layer.collider * size });
+        if (layer.collider) props.colliders.push({ x: position.x, y: position.y, z: position.z, radius: layer.collider * size });
       }
     }
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.castShadow) this.redrawShadows();
   }
 
   // -------------------------------------------------------------------------
@@ -599,6 +631,7 @@ export class SurfaceScene {
     object.rotation.y = deposit.rotation;
     object.scale.setScalar(deposit.scale);
     this.scene.add(object);
+    this.redrawShadows();
     this.deposits.set(deposit.key, {
       deposit,
       object,
@@ -611,6 +644,7 @@ export class SurfaceScene {
     // Geometry and materials are shared with every other deposit of its kind.
     this.deposits.get(key)?.object.removeFromParent();
     this.deposits.delete(key);
+    this.redrawShadows();
   }
 
   private oreMaterial(resourceId: string, template: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
@@ -626,6 +660,11 @@ export class SurfaceScene {
     }
     return material;
   }
+}
+
+/** The planets that hang in this one's sky. */
+function neighbours(planet: Planet): Planet[] {
+  return PLANETS.filter(p => p.id !== planet.id).slice(0, 2);
 }
 
 function enableShadows(root: THREE.Object3D, receive: boolean): void {
