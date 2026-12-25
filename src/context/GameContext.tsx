@@ -8,10 +8,11 @@
  * @module GameContext
  */
 
-import { useReducer, useCallback, useEffect, useRef } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useReducer, useCallback, useEffect, useRef, useState } from 'react';
+import { useConvex, useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { GameContext } from './gameContextShared';
+import { createSaveQueue } from './saveQueue';
 import {
   PLANETS,
   ITEMS,
@@ -452,8 +453,13 @@ export const __testUtils = {
  */
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(gameReducer, initialState, state => ({ ...state, goalRecipeId: loadGoal() }));
-  const savedPlayer = useQuery(api.players.getMyPlayer);
+  const [isLoaded, setIsLoaded] = useState(false);
+  // Only the first answer is used. Staying subscribed would send the whole
+  // player back after every save.
+  const savedPlayer = useQuery(api.players.getMyPlayer, isLoaded ? 'skip' : {});
   const saveState = useMutation(api.players.saveGameState);
+  const convex = useConvex();
+  const [saves] = useState(() => createSaveQueue(saveState, () => convex.connectionState().isWebSocketConnected));
 
   const hasLoaded = useRef(false);
   const skipNextSync = useRef(false);
@@ -471,12 +477,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (savedPlayer === undefined) return;
     if (hasLoaded.current) return;
     hasLoaded.current = true;
+    setIsLoaded(true);
     if (savedPlayer !== null) {
       // Loading changes the state too, and that change is already saved.
       skipNextSync.current = true;
       dispatch({ type: 'LOAD_SAVED', payload: savedPlayer });
     }
   }, [savedPlayer]);
+
+  useEffect(() => {
+    const unsubscribe = convex.subscribeToConnectionState(() => saves.flush());
+    return () => {
+      unsubscribe();
+      saves.flush(true);
+    };
+  }, [convex, saves]);
 
   useEffect(() => {
     if (!hasLoaded.current) return;
@@ -487,15 +502,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    saveState({
+    saves.save({
       currentPlanetId: state.currentPlanet.id,
       discoveredPlanets: state.discoveredPlanets,
       inventory: state.inventory,
       equipment: state.equipment,
       craftedItems: state.craftedItems,
       stats: state.stats,
-    }).catch((error) => {
-      console.error('Failed to save game state:', error);
     });
   }, [
     state.inventory,
@@ -506,7 +519,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     state.stats,
     state.isMining,
     state.isTraveling,
-    saveState,
+    saves,
   ]);
 
   useEffect(() => saveGoal(state.goalRecipeId), [state.goalRecipeId]);
@@ -597,7 +610,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   return (
     <GameContext.Provider value={{
       ...state,
-      isLoaded: savedPlayer !== undefined,
+      isLoaded,
       mine, travel, arrive, craft, setGoal, equip, unequip, discard, undoDiscard, forgetDiscarded, canCraft, addBattleRewards,
     }}>
       {children}
