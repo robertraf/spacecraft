@@ -35,3 +35,7 @@ warp                    2.55s   31390 B  -3.9 dBTP -21.8 LUFS
 target                  0.59s    7880 B  -3.8 dBTP -20.8 LUFS
 ui-open                 0.35s    5059 B  -3.8 dBTP -22.5 LUFS
 ui-close                0.39s    5373 B  -3.8 dBTP -21.5 LUFS
+blaster                 0.30s    4433 B  -3.7 dBTP -22.5 LUFS
+enemy-blaster           0.42s    6000 B  -3.7 dBTP -23.2 LUFS
+explosion               1.60s   20107 B  -3.8 dBTP -21.4 LUFS
+hull-hit                0.95s   12270 B  -3.8 dBTP -23.6 LUFS

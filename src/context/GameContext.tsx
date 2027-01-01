@@ -408,22 +408,27 @@ function gameReducer(state: GameState, action: GameAction): GameState {
     case 'BATTLE_REWARDS': {
       let inv: Record<string, number> = { ...state.inventory };
       const added: string[] = [];
+      const lost: string[] = [];
+      let gained = 0;
       for (const reward of action.payload) {
         const result = addToInventory(inv, reward.itemId, reward.amount);
+        const label = `${reward.amount}x ${ITEMS[reward.itemId]?.emoji ?? ''}`;
         if (result) {
           inv = result;
-          const item = ITEMS[reward.itemId];
-          if (item) added.push(`${reward.amount}x ${item.emoji}`);
+          gained += reward.amount;
+          added.push(label);
+        } else {
+          lost.push(label);
         }
       }
-      const logMsg = added.length > 0 ? added.join(', ') : '';
+      let log = state.log;
+      if (added.length > 0) log = appendLog(log, 'log.battleRewards', 'success', { items: added.join(', ') });
+      if (lost.length > 0) log = appendLog(log, 'log.battleRewardsLost', 'warning', { items: lost.join(', ') });
       return {
         ...state,
         inventory: inv,
-        stats: { ...state.stats, itemsMined: state.stats.itemsMined + action.payload.reduce((s: number, r: BattleReward) => s + r.amount, 0) },
-        log: added.length > 0
-          ? appendLog(state.log, 'log.battleRewards', 'success', { items: logMsg })
-          : state.log,
+        stats: { ...state.stats, itemsMined: state.stats.itemsMined + gained },
+        log,
       };
     }
 

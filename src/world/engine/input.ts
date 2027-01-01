@@ -54,6 +54,17 @@ export class Input {
     if (!active) this.release();
   }
 
+  get isActive(): boolean {
+    return this.active;
+  }
+
+  /** Turns the view as a drag would, for controls that also aim. */
+  drag(x: number, y: number): void {
+    if (!this.active) return;
+    this.lookX += x * TOUCH_LOOK_SCALE;
+    this.lookY += y * TOUCH_LOOK_SCALE;
+  }
+
   /** Captures the mouse. Call it from a user gesture. */
   capture(touch: boolean): void {
     if (touch || this.dragMode || document.pointerLockElement === this.surface) {

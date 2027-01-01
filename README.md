@@ -28,6 +28,22 @@ Walk on each planet, mine the deposits you find, board your ship and fly it to t
 
 Phones get an on-screen stick and buttons. The previous tabbed interface is still there as **classic mode**, and browsers without WebGL 2 use it automatically.
 
+### Cockpit battle
+
+`B` opens the briefing, on foot or in free flight. Your ship holds its post in orbit while waves of enemies attack.
+
+| Action | Keyboard and mouse | Touch |
+|--------|--------------------|-------|
+| Aim | Mouse | Drag, or slide on the fire button |
+| Fire | Hold left click or `Space` | Hold the fire button |
+| Dodge | `W` `A` `S` `D` | Stick |
+| Emergency jump (needs the Warp Drive) | `F` | Jump button |
+| Pause | `Esc` | Pause button |
+
+Each wave you beat adds to the loot you take home, and every tool and gadget you equip helps in its own way. The rules are in `src/world/battle.ts`, apart from the drawing in `src/world/engine/BattleView.ts`.
+
+### How it works
+
 - Terrain is endless and the same for everyone: `src/world/terrain.ts` and `deposits.ts` are pure functions of position.
 - Rare resources get likelier the further you walk from the ship.
 - `src/world/engine/` holds the three.js engine. It never touches saved state: it asks the game to dig or arrive, and `GameContext` keeps the rules.

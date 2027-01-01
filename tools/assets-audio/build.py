@@ -9,8 +9,8 @@ R=44100
 out=Path(__file__).resolve().parents[2]/'public/assets/audio'
 loops=dict.fromkeys(['ambience-'+p for p in 'terra-nova volcanus glacius verdantis nebulon space'.split()],24.)
 loops.update({'music-surface':56.,'music-space':60.,'engine':4.,'jetpack':3.,'laser':2.,'drill':2.})
-shots=dict(zip('step-1 step-2 step-3 step-4 jump land hit ore-break pickup pickup-rare empty denied hazard-quake hazard-eruption hazard-blizzard hazard-spores hazard-void-rift hatch takeoff touchdown entry warp target ui-open ui-close'.split(),
-[.22,.27,.19,.25,.52,.73,.49,1.12,.73,1.42,.38,.51,2.6,2.9,2.7,2.6,2.95,1.48,4,2.1,3,2.55,.59,.35,.39]))
+shots=dict(zip('step-1 step-2 step-3 step-4 jump land hit ore-break pickup pickup-rare empty denied hazard-quake hazard-eruption hazard-blizzard hazard-spores hazard-void-rift hatch takeoff touchdown entry warp target ui-open ui-close blaster enemy-blaster explosion hull-hit'.split(),
+[.22,.27,.19,.25,.52,.73,.49,1.12,.73,1.42,.38,.51,2.6,2.9,2.7,2.6,2.95,1.48,4,2.1,3,2.55,.59,.35,.39,.3,.42,1.6,.95]))
 meter=pyln.Meter(R)
 def target(k):
     return -26 if k.startswith('ambience') else -24 if k.startswith('music') else -20
@@ -158,6 +158,21 @@ def shot(k,d):
             ring(f*1.014,f,.85,a,d-a,.007)
             ring(f*.502,f*.488,.55,a,(d-a)*.62)
         if k=='denied': puff(.05,.38,88,245,.55)
+    elif k.endswith('blaster'):
+        enemy=k.startswith('enemy')
+        f,g=(520,90) if enemy else (1480,210)
+        q=f*np.exp(-t*(9 if enemy else 16))+g
+        x+=np.sin(2*np.pi*np.cumsum(q)/R+.8*sin(q*.5*t))*env(t,.002,d/4)
+        puff(0,.07,900,4800,.5)
+        ring(132,58,.7,0,d*.7)
+    elif k in ('explosion','hull-hit'):
+        hull=k=='hull-hit'
+        puff(0,d,45,260,1.5)
+        puff(0,d*.6,300,2600,.8)
+        ring(118,31,1.6)
+        debris(28 if hull else 60,1.2)
+        if hull:
+            for f in [211,347,563]: ring(f,f*.97,.6,0,.7)
     elif k=='hatch':
         for a in [0,.98]:
             puff(a,.26,78,420,1)

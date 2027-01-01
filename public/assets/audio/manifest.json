@@ -124,6 +124,18 @@
     },
     "ui-close": {
       "file": "ui-close.mp3"
+    },
+    "blaster": {
+      "file": "blaster.mp3"
+    },
+    "enemy-blaster": {
+      "file": "enemy-blaster.mp3"
+    },
+    "explosion": {
+      "file": "explosion.mp3"
+    },
+    "hull-hit": {
+      "file": "hull-hit.mp3"
     }
   }
 }

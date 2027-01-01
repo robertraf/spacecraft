@@ -16,8 +16,10 @@ import AuthUpgrade from '../components/AuthUpgrade';
 import CraftingTable from '../components/CraftingTable';
 import { LogMessage } from '../components/GameLog';
 import Inventory from '../components/Inventory';
-import SpaceInvaders from '../components/SpaceInvaders';
 import { WorldEngine, type DigResult } from './engine/WorldEngine';
+import { calculateRewards } from '../data/battleData';
+import { BattleBriefing, BattleOverlay, type BattleState } from './BattleScreens';
+import { keepBestScore } from './battleScore';
 import Hud, { HudStore } from './Hud';
 import TouchControls from './TouchControls';
 import WorldMap from './WorldMap';
@@ -78,6 +80,8 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
   const [locked, setLocked] = useState(false);
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [muted, setMuted] = useState(false);
+  const [battle, setBattle] = useState<BattleState | null>(null);
+  const [paused, setPaused] = useState(false);
   const [course, setCourse] = useState<string | null>(null);
   const [toasts, setToasts] = useState<{ id: number; entry: LogEntry }[]>([]);
   const toastId = useRef(0);
@@ -111,6 +115,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
       },
       itemLabel: id => latest.current.t(`items.${id}.name`),
       shipLabel: () => latest.current.t('world.ship'),
+      diverLabel: () => latest.current.t('battle3d.diver'),
       onHud: hudStore.set,
       onDig: resourceId => {
         latest.current.haptics.mine();
@@ -122,6 +127,20 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
         latest.current.game.arrive(planetId);
       },
       onLockChange: setLocked,
+      onBattleHit: who => {
+        if (who === 'player') latest.current.haptics.explosion();
+        else latest.current.haptics.mine();
+      },
+      onBattleResult: ({ outcome, ...result }) => {
+        if (outcome === 'aborted') {
+          setBattle(null);
+          return;
+        }
+        keepBestScore(result.score);
+        setBattle({ stage: outcome, ...result });
+        world.input.freeMouse();
+        if (outcome === 'cleared') latest.current.haptics.craft();
+      },
     });
     engine.current = world;
     setMuted(world.audio.muted);
@@ -160,7 +179,9 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     engine.current?.setCourse(course);
   }, [course]);
 
-  const active = started && panel === null && (locked || touch);
+  const isReady = started && panel === null && (locked || touch);
+  const showBattleOverlay = battle !== null && (battle.stage !== 'fighting' || paused || !isReady);
+  const active = isReady && !showBattleOverlay;
   useEffect(() => {
     engine.current?.input.setActive(active);
   }, [active]);
@@ -177,6 +198,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
 
   const resume = useCallback(() => {
     setPanel(null);
+    setPaused(false);
     engine.current?.input.capture(touch);
   }, [touch]);
 
@@ -185,19 +207,35 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     resume();
   }, [resume]);
 
+  const isFighting = battle !== null;
+  const pauseBattle = useCallback(() => {
+    setPaused(true);
+    engine.current?.input.freeMouse();
+  }, []);
+
+  useEffect(() => {
+    if (!isFighting) return;
+    const onHide = () => document.hidden && pauseBattle();
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [isFighting, pauseBattle]);
+
   useEffect(() => {
     if (!started) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.metaKey || event.ctrlKey || event.target instanceof HTMLInputElement) return;
+      if (isFighting) {
+        if (event.code === 'Escape') pauseBattle();
+        return;
+      }
       const wanted = PANELS.find(p => p.code === event.code);
       if (event.code === 'Escape' && panel) closePanel();
       else if (wanted && wanted.id === panel) closePanel();
-      // A battle keeps running until it is closed on purpose.
-      else if (wanted && panel !== 'battle') openPanel(wanted.id);
+      else if (wanted) openPanel(wanted.id);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [started, panel, openPanel, closePanel]);
+  }, [started, panel, isFighting, openPanel, closePanel, pauseBattle]);
 
   const start = () => {
     setStarted(true);
@@ -217,12 +255,34 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
     resume();
   };
 
+  const startBattle = () => {
+    if (!engine.current?.startBattle()) return;
+    setBattle({ stage: 'fighting', wave: 1, wavesCleared: 0, score: 0 });
+    resume();
+  };
+
+  const continueBattle = () => {
+    if (battle?.stage === 'cleared') {
+      engine.current?.nextWave();
+      setBattle({ ...battle, stage: 'fighting', wave: battle.wave + 1 });
+    }
+    resume();
+  };
+
+  const leaveBattle = () => {
+    const rewards = calculateRewards(battle?.wavesCleared ?? 0, currentPlanet.resources);
+    if (rewards.length > 0) game.addBattleRewards(rewards);
+    engine.current?.endBattle();
+    setBattle(null);
+    resume();
+  };
+
   const toggleMute = () => {
     engine.current?.audio.setMuted(!muted);
     setMuted(!muted);
   };
 
-  const showMenu = !started || (!panel && !active);
+  const showMenu = !started || (!panel && !active && !battle);
   const openedPanel = PANELS.find(p => p.id === panel);
 
   return (
@@ -231,12 +291,13 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
 
       {started && (
         <>
-          {!showMenu && !panel && (
+          {!showMenu && !panel && !showBattleOverlay && (
             <Hud
               store={hudStore}
               touch={touch}
               onInteract={() => engine.current?.input.trigger('interact')}
               onWarp={() => engine.current?.input.trigger('warp')}
+              onPause={pauseBattle}
             />
           )}
           {touch && active && <TouchControls store={hudStore} getInput={() => engine.current?.input ?? null} />}
@@ -247,7 +308,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
               </div>
             ))}
           </div>
-          {!panel && (
+          {!panel && !battle && (
             <nav className="world-nav">
               {PANELS.map(p => (
                 <button key={p.id} onClick={() => openPanel(p.id)}>
@@ -289,6 +350,10 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
         </div>
       )}
 
+      {battle && showBattleOverlay && (
+        <BattleOverlay key={battle.stage} battle={battle} onContinue={continueBattle} onLeave={leaveBattle} />
+      )}
+
       {openedPanel && (
         <div className="world-panel" onClick={event => event.target === event.currentTarget && closePanel()}>
           <section aria-label={t(openedPanel.labelKey)}>
@@ -305,7 +370,7 @@ export default function World3D({ onLeave }: { onLeave: () => void }) {
             <div className="world-panel-body" key={panel}>
               {panel === 'inventory' && <Inventory />}
               {panel === 'craft' && <CraftingTable />}
-              {panel === 'battle' && <SpaceInvaders />}
+              {panel === 'battle' && <BattleBriefing store={hudStore} onStart={startBattle} />}
               {panel === 'map' && <WorldMap store={hudStore} course={course} onCourse={changeCourse} onWarp={warp} />}
             </div>
           </section>

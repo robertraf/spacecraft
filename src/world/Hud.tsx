@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { INVENTORY_SIZE, ITEMS, RARITY_COLORS, RECIPES } from '../data/gameData';
 import { PLANET_HAZARDS, hazardChance } from '../data/hazardData';
 import { useGame } from '../context/useGame';
+import { BattleHud } from './BattleScreens';
 import GoalTracker from './GoalTracker';
 import type { Hud as HudState } from './engine/WorldEngine';
 
@@ -35,11 +36,12 @@ interface HudProps {
   touch: boolean;
   onInteract: () => void;
   onWarp: () => void;
+  onPause: () => void;
 }
 
 type HintKey = 'firstDeposit' | 'takeOff' | 'fly' | 'craft';
 
-export default function Hud({ store, touch, onInteract, onWarp }: HudProps) {
+export default function Hud({ store, touch, onInteract, onWarp, onPause }: HudProps) {
   const hud = useSyncExternalStore(store.subscribe, store.get);
   const { t } = useTranslation();
   const { inventory, equipment, stats, craftedItems, currentPlanet, canCraft } = useGame();
@@ -49,6 +51,10 @@ export default function Hud({ store, touch, onInteract, onWarp }: HudProps) {
   const onFoot = phase === 'surface';
   const inSpace = phase === 'space';
   const planetName = (id: string) => t(`planets.${id}.name`);
+  if (hud.battle) {
+    return <BattleHud hud={hud.battle} planetName={planetName(hud.planetId)} touch={touch} onPause={onPause} />;
+  }
+
   const cargo = Object.values(inventory).reduce((sum, n) => sum + n, 0);
   const hazard = PLANET_HAZARDS[currentPlanet.id];
   const risk = Math.round(hazardChance(currentPlanet.dangerLevel, equipment) * 100);

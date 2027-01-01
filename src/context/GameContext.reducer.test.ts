@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RECIPES } from '../data/gameData';
+import { INVENTORY_SIZE, RECIPES } from '../data/gameData';
 import { __testUtils } from './GameContext';
 
 const { initialState, gameReducer } = __testUtils;
@@ -100,6 +100,19 @@ describe('GameContext reducer', () => {
     expect(next.inventory).toEqual({ 'iron-ore': 2, coal: 1 });
     expect(next.stats.itemsMined).toBe(initialState.stats.itemsMined + 3);
     expect(next.log[0]?.key).toBe('log.battleRewards');
+  });
+
+  it('says which battle rewards did not fit, and does not count them', () => {
+    const almostFull = { ...initialState, inventory: { stone: INVENTORY_SIZE - 1 } };
+
+    const next = gameReducer(almostFull, {
+      type: 'BATTLE_REWARDS',
+      payload: [{ itemId: 'coal', amount: 1 }, { itemId: 'iron-ore', amount: 2 }],
+    });
+
+    expect(next.inventory).toEqual({ stone: INVENTORY_SIZE - 1, coal: 1 });
+    expect(next.stats.itemsMined).toBe(initialState.stats.itemsMined + 1);
+    expect(next.log.slice(0, 2).map(entry => entry.key)).toEqual(['log.battleRewardsLost', 'log.battleRewards']);
   });
 
   it('applies a hazard by stopping the dig and removing lost cargo', () => {

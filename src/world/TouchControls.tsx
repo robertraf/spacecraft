@@ -19,8 +19,10 @@ interface TouchControlsProps {
 export default function TouchControls({ store, getInput }: TouchControlsProps) {
   const { t } = useTranslation();
   const phase = useSyncExternalStore(store.subscribe, () => store.get()?.phase);
+  const blink = useSyncExternalStore(store.subscribe, () => store.get()?.battle?.blink ?? null);
   const knob = useRef<HTMLDivElement>(null);
   const origin = useRef<{ id: number; x: number; y: number } | null>(null);
+  const aim = useRef({ x: 0, y: 0 });
 
   const moveStick = (x: number, y: number) => {
     const length = Math.hypot(x, y);
@@ -47,8 +49,23 @@ export default function TouchControls({ store, getInput }: TouchControlsProps) {
     onPointerCancel: () => getInput()?.hold(button, false),
   });
 
+  const fire = holdProps('dig');
+  /** One thumb fires and aims: sliding on the button turns the ship. */
+  const fireProps = {
+    ...fire,
+    onPointerDown: (event: React.PointerEvent) => {
+      aim.current = { x: event.clientX, y: event.clientY };
+      fire.onPointerDown(event);
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+      getInput()?.drag(event.clientX - aim.current.x, event.clientY - aim.current.y);
+      aim.current = { x: event.clientX, y: event.clientY };
+    },
+  };
+
   // The ship flies itself through takeoffs, landings and jumps.
-  if (phase !== 'surface' && phase !== 'space') return null;
+  if (phase !== 'surface' && phase !== 'space' && phase !== 'battle') return null;
 
   return (
     <div className="touch-controls">
@@ -68,7 +85,17 @@ export default function TouchControls({ store, getInput }: TouchControlsProps) {
         <div ref={knob} />
       </div>
       <div className="touch-buttons">
-        <button {...holdProps('boost')}>{t('world.touch.boost')}</button>
+        {phase !== 'battle' && <button {...holdProps('boost')}>{t('world.touch.boost')}</button>}
+        {phase === 'battle' && (
+          <>
+            {blink !== null && (
+              <button disabled={blink < 1} onPointerDown={() => getInput()?.trigger('warp')}>
+                {t('battle3d.blink')}
+              </button>
+            )}
+            <button className="primary" {...fireProps}>{t('battle3d.fire')}</button>
+          </>
+        )}
         {phase === 'surface' && (
           <>
             <button {...holdProps('jump')}>{t('world.touch.jump')}</button>

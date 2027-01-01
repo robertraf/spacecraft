@@ -135,6 +135,34 @@ export class SpaceScene {
     this.velocity.copy(this.forward).multiplyScalar(CRUISE_SPEED * 0.6);
   }
 
+  /** Where the ship stands to defend a planet: the planet to one side, the sun on the other. */
+  battlePost(planetId: string): { position: THREE.Vector3; orientation: THREE.Quaternion } {
+    const { position: center, radius } = this.body(planetId);
+    const up = new THREE.Vector3(0, 1, 0);
+    const sunward = center.clone().negate().setY(0).normalize();
+    const side = new THREE.Vector3().crossVectors(sunward, up);
+    const at = (sideways: number, towardsSun: number, height: number) =>
+      center.clone()
+        .addScaledVector(side, sideways * radius)
+        .addScaledVector(sunward, towardsSun * radius)
+        .addScaledVector(up, height * radius);
+    const position = at(2.6, 2.2, 0.5);
+    const matrix = new THREE.Matrix4().lookAt(position, at(0, 1.3, 0.5), up);
+    return { position, orientation: new THREE.Quaternion().setFromRotationMatrix(matrix) };
+  }
+
+  /** Keeps the scene going around a camera that is not the flying ship. */
+  watchFrom(position: THREE.Vector3, velocity: THREE.Vector3, dt: number): void {
+    this.backdrop.position.copy(position);
+    this.streaks.update(velocity);
+    for (const planet of this.planets) planet.mesh.rotation.y += dt * 0.006;
+  }
+
+  /** Asteroids stay out of battles, where they would hide enemies. */
+  showAsteroids(visible: boolean): void {
+    this.rocks.visible = visible;
+  }
+
   /** Drops out of warp in front of a planet. */
   warpTo(planetId: string): void {
     const body = this.body(planetId);
