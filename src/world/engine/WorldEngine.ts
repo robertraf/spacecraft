@@ -15,16 +15,18 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { PLANETS, mineCooldown } from '../../data/gameData';
 import { DEPOSIT_LOOKS } from '../biomes';
+import { Battle } from '../battle';
 import { turnArrow } from '../course';
 import { Assets } from './assets';
 import { AudioEngine } from './AudioEngine';
+import { BattleView } from './BattleView';
 import { Input } from './input';
 import { Markers } from './markers';
 import { ScenePass } from './ScenePass';
 import { SpaceScene, THRUSTER_BONUS } from './SpaceScene';
 import { SurfaceScene, type DepositView } from './SurfaceScene';
 
-export type Phase = 'loading' | 'descent' | 'surface' | 'ascent' | 'space' | 'entry' | 'warp';
+export type Phase = 'loading' | 'descent' | 'surface' | 'ascent' | 'space' | 'entry' | 'warp' | 'scramble' | 'battle';
 
 export type DigResult =
   | { type: 'mined'; resourceId: string }
@@ -50,6 +52,28 @@ export interface Hud {
   course: { planetId: string; distance: number; angle: number | null } | null;
   /** In space: where the ship is and points to, for the star map. */
   flight: { x: number; y: number; z: number; forwardX: number; forwardZ: number } | null;
+  battle: BattleHud | null;
+}
+
+export interface BattleHud {
+  wave: number;
+  score: number;
+  enemies: number;
+  hull: number;
+  maxHull: number;
+  hasTarget: boolean;
+  /** Way to the nearest enemy when none is in view, in radians clockwise from up. */
+  arrow: number | null;
+  /** Charge of the emergency jump, 0 to 1, or null without a warp drive. */
+  blink: number | null;
+}
+
+export interface BattleResult {
+  /** `aborted`: the game had to leave, for instance because another save was loaded. */
+  outcome: 'cleared' | 'lost' | 'aborted';
+  wave: number;
+  wavesCleared: number;
+  score: number;
 }
 
 export interface Loadout {
@@ -65,11 +89,15 @@ export interface WorldEngineOptions {
   planetLabel: (planetId: string) => string;
   itemLabel: (itemId: string) => string;
   shipLabel: () => string;
+  diverLabel: () => string;
   onHud: (hud: Hud) => void;
   onDig: (resourceId: string) => void;
   onCargoFull: () => void;
   onLand: (planetId: string) => void;
   onLockChange: (locked: boolean) => void;
+  onBattleHit: (who: 'enemy' | 'player') => void;
+  /** A wave ended. The battle waits for {@link WorldEngine.nextWave} or {@link WorldEngine.endBattle}. */
+  onBattleResult: (result: BattleResult) => void;
 }
 
 const EYE_HEIGHT = 1.7;
@@ -93,6 +121,7 @@ const ASCENT_S = 4.6;
 const ASCENT_HEIGHT = 420;
 const ENTRY_S = 2.2;
 const WARP_S = 2.4;
+const SCRAMBLE_S = 0.5;
 const HUD_INTERVAL_S = 0.1;
 
 /** Time between pictures while a panel covers the view. */
@@ -100,6 +129,13 @@ const COVERED_INTERVAL_S = 0.1;
 
 /** A planet aimed at for this long is a likely destination, not one the view swept past. */
 const TARGET_HOLD_S = 2;
+
+interface BattleSession {
+  battle: Battle;
+  view: BattleView;
+  /** The result of this wave was already reported. */
+  isReported: boolean;
+}
 
 type ToolName = 'tool-basic' | 'tool-pickaxe' | 'tool-electric' | 'tool-quantum';
 
@@ -164,6 +200,10 @@ export class WorldEngine {
   private navigation: ReturnType<SpaceScene['navigation']> = null;
   /** How long the ship has pointed at the same planet. */
   private targetTime = 0;
+
+  private session: BattleSession | null = null;
+  /** Where to go back to after a battle. */
+  private battleFrom: 'surface' | 'space' = 'surface';
 
   private readonly cockpit = new THREE.Group();
   private stick: THREE.Object3D | null = null;
@@ -280,6 +320,37 @@ export class WorldEngine {
     this.enter('warp');
   }
 
+  /** Battles start on foot or in free flight, not in the middle of a trip. */
+  startBattle(): boolean {
+    if (this.phase !== 'surface' && this.phase !== 'space') return false;
+    this.battleFrom = this.phase;
+    this.dig = null;
+    this.enter('scramble');
+    return true;
+  }
+
+  nextWave(): void {
+    if (!this.session) return;
+    this.session.battle.startWave(this.session.battle.wave + 1);
+    this.session.isReported = false;
+  }
+
+  /** Puts the player back where the battle found them. */
+  endBattle(): void {
+    if (this.phase !== 'battle' && this.phase !== 'scramble') return;
+    this.dropBattle();
+    if (this.battleFrom === 'space') {
+      this.enter('space');
+      return;
+    }
+    const { yaw, pitch, fuel } = this;
+    const position = this.position.clone();
+    this.showSurface(this.surface!);
+    this.enter('surface');
+    this.position.copy(position);
+    Object.assign(this, { yaw, pitch, fuel });
+  }
+
   /** Shows what came out of the dig the engine asked for. */
   reportDig(result: DigResult): void {
     const view = this.dig?.view ?? null;
@@ -323,6 +394,7 @@ export class WorldEngine {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.input.dispose();
     this.audio.dispose();
+    this.dropBattle();
     this.surface?.dispose();
     this.space?.dispose();
     this.assets.dispose();
@@ -348,32 +420,74 @@ export class WorldEngine {
       return;
     }
     surface.bakeEnvironment(this.renderer);
+    if (this.phase === 'battle' || this.phase === 'scramble') {
+      this.dropBattle();
+      this.options.onBattleResult({ outcome: 'aborted', wave: 0, wavesCleared: 0, score: 0 });
+    }
     this.surface?.dispose();
     this.surface = surface;
     this.planetId = planetId;
     this.dig = null;
     this.aimed = null;
-    this.audio.setBed('ambience', `ambience-${planetId}`);
-    this.audio.setBed('music', 'music-surface');
-    this.show(surface.scene, 1000, 0.05);
+    this.showSurface(surface);
     this.enter(this.started ? 'descent' : 'loading');
   }
 
+  private showSurface(surface: SurfaceScene): void {
+    this.audio.setBed('ambience', `ambience-${this.planetId}`);
+    this.audio.setBed('music', 'music-surface');
+    this.show(surface.scene, 1000, 0.05);
+  }
+
   private async loadSpace(): Promise<void> {
+    const space = await this.openSpace();
+    if (!space) return;
+    space.leavePlanet(this.planetId, this.course);
+    this.showSpace(space);
+    this.enter('space');
+  }
+
+  /** The space scene, built the first time. Null when the engine closed meanwhile. */
+  private async openSpace(): Promise<SpaceScene | null> {
     if (!this.space) {
       const space = await SpaceScene.create(this.assets);
       if (this.disposed) {
         space.dispose();
-        return;
+        return null;
       }
       space.bakeEnvironment(this.renderer);
       this.space = space;
     }
-    this.space.leavePlanet(this.planetId, this.course);
+    return this.space;
+  }
+
+  private showSpace(space: SpaceScene): void {
     this.audio.setBed('ambience', 'ambience-space');
     this.audio.setBed('music', 'music-space');
-    this.show(this.space.scene, 20_000, 0.2);
-    this.enter('space');
+    this.show(space.scene, 20_000, 0.2);
+  }
+
+  private async loadBattle(): Promise<void> {
+    const space = await this.openSpace();
+    // The player may have given up, or another planet may have loaded.
+    if (!space || this.phase !== 'scramble' || this.session) return;
+    const view = new BattleView(this.planetId);
+    const post = space.battlePost(this.planetId);
+    view.object.position.copy(post.position);
+    view.object.quaternion.copy(post.orientation);
+    view.object.updateMatrixWorld();
+    space.scene.add(view.object);
+    space.showAsteroids(false);
+    const battle = new Battle(this.planetId, this.loadout.equipment, { touch: this.options.touch });
+    this.session = { battle, view, isReported: false };
+    this.showSpace(space);
+    this.enter('battle');
+  }
+
+  private dropBattle(): void {
+    this.session?.view.dispose();
+    this.session = null;
+    this.space?.showAsteroids(true);
   }
 
   /** Fetches in the background what the trip ahead needs, once the current scene has everything. */
@@ -431,6 +545,10 @@ export class WorldEngine {
       void SurfaceScene.prefetch(this.planetId, this.assets);
     }
     if (phase === 'warp') this.audio.play('warp');
+    if (phase === 'scramble') {
+      this.audio.play('hatch');
+      void SpaceScene.load(this.assets);
+    }
     void this.prefetch();
   }
 
@@ -445,6 +563,7 @@ export class WorldEngine {
 
     let fade = 0;
     let flash = false;
+    let hurt = false;
     this.markers.begin();
     switch (this.phase) {
       case 'loading':
@@ -477,13 +596,29 @@ export class WorldEngine {
         flash = true;
         this.updateWarp(dt);
         break;
+      case 'scramble':
+        fade = this.phaseTime / SCRAMBLE_S;
+        if (fade >= 1 && !this.loadingNext) {
+          this.loadingNext = true;
+          void this.loadBattle();
+        }
+        break;
+      case 'battle': {
+        this.updateBattle(dt);
+        const pain = (this.session!.battle.invulnerable - 1) * 1.1;
+        hurt = this.phaseTime > 0.8 && pain > 0;
+        fade = hurt ? pain : 1 - this.phaseTime / 0.8;
+        break;
+      }
     }
     this.fader.style.opacity = String(THREE.MathUtils.clamp(fade, 0, 1));
     this.fader.classList.toggle('flash', flash);
+    this.fader.classList.toggle('hurt', hurt);
 
     const onFoot = this.phase === 'surface';
     this.hand.visible = onFoot;
-    this.cockpit.visible = !onFoot && this.phase !== 'loading';
+    const isScrambling = this.phase === 'scramble' && this.battleFrom === 'surface';
+    this.cockpit.visible = !onFoot && this.phase !== 'loading' && !isScrambling;
     if (this.surface) this.surface.ship.visible = onFoot || this.phase === 'loading';
     this.updateSurfaceWorld(dt);
     this.updateLoops();
@@ -669,6 +804,142 @@ export class WorldEngine {
     this.stick?.rotation.set(turn.x * -0.18, 0, turn.y * 0.18 + turn.z * 0.1);
     this.throttle?.rotation.set(this.input.moveY * -0.3, 0, 0);
     this.setFov(fov);
+  }
+
+  // -------------------------------------------------------------------------
+  // Battle
+  // -------------------------------------------------------------------------
+
+  private updateBattle(dt: number): void {
+    const session = this.session!;
+    const { battle, view } = session;
+    const look = this.input.takeLook();
+    const wantsBlink = this.input.takeActions().includes('warp');
+    // A battle waits while the player is in a menu.
+    const step = this.input.isActive ? dt : 0;
+    battle.update(step, {
+      moveX: this.input.moveX,
+      moveY: this.input.moveY,
+      yaw: -look.x * LOOK_SPEED,
+      pitch: -look.y * LOOK_SPEED,
+      fire: this.input.digging || this.input.jumping,
+      blink: wantsBlink,
+    });
+    this.playBattle(battle);
+    this.placeInBattle(session, look, dt);
+    const facing = view.object.quaternion.clone().invert().multiply(this.camera.quaternion);
+    view.update(step, battle, facing);
+    this.space!.watchFrom(this.camera.position, battle.velocity, dt);
+
+    if (battle.bonuses.revealHidden) {
+      for (const enemy of battle.enemies) {
+        if (!enemy.isDiving || enemy.position.z > -8) continue;
+        this.markers.show(`diver-${enemy.id}`, {
+          text: this.options.diverLabel(),
+          at: view.object.localToWorld(enemy.position.clone()),
+          lift: 7,
+          camera: this.camera,
+          kind: 'danger',
+        });
+      }
+    }
+
+    if (battle.isOver && !session.isReported) {
+      session.isReported = true;
+      const { stage, wave, wavesCleared, score } = battle;
+      this.options.onBattleResult({ outcome: stage === 'lost' ? 'lost' : 'cleared', wave, wavesCleared, score });
+    }
+  }
+
+  private playBattle(battle: Battle): void {
+    for (const event of battle.events) {
+      const pitch = 0.92 + Math.random() * 0.16;
+      switch (event.type) {
+        case 'fire':
+          this.audio.play('blaster', { volume: 0.28, rate: pitch });
+          break;
+        case 'hit':
+          this.audio.play('hit', { volume: 0.22, rate: pitch * 1.5 });
+          break;
+        case 'enemy-fire':
+          this.audio.play('enemy-blaster', { volume: 0.3, rate: pitch });
+          break;
+        case 'dive':
+          this.audio.play('target', { volume: 0.5, rate: 0.7 });
+          break;
+        case 'kill':
+          this.audio.play('explosion', { volume: 0.6, rate: pitch });
+          this.shake = Math.max(this.shake, 0.2);
+          this.options.onBattleHit('enemy');
+          break;
+        case 'blink':
+          this.audio.play('warp', { volume: 0.5, rate: 2.2 });
+          break;
+        case 'hurt':
+          this.audio.play('hull-hit');
+          this.shake = 1.1;
+          this.options.onBattleHit('player');
+          break;
+        case 'lost':
+          this.audio.play('explosion', { rate: 0.6 });
+          this.shake = 2;
+          break;
+        case 'cleared':
+          this.audio.play('pickup-rare', { volume: 0.8 });
+          break;
+      }
+    }
+  }
+
+  private placeInBattle({ battle, view }: BattleSession, look: { x: number; y: number }, dt: number): void {
+    const jolt = this.shake * 0.02;
+    const lean = this.reducedMotion.matches ? 0 : battle.velocity.x * -0.004;
+    this.camera.rotation.set(
+      battle.pitch + this.jitter(1) * jolt,
+      battle.yaw + this.jitter(2) * jolt,
+      lean + this.jitter(3) * jolt,
+    );
+    this.camera.quaternion.premultiply(view.object.quaternion);
+    view.object.localToWorld(this.camera.position.copy(battle.position));
+    this.camera.updateMatrixWorld();
+
+    this.lookSway.x = THREE.MathUtils.damp(this.lookSway.x, THREE.MathUtils.clamp(look.x * 0.01, -1, 1), 9, dt);
+    this.lookSway.y = THREE.MathUtils.damp(this.lookSway.y, THREE.MathUtils.clamp(look.y * 0.01, -1, 1), 9, dt);
+    const { x, y } = this.lookSway;
+    this.cockpit.rotation.set(y * 0.03, x * 0.04, 0);
+    this.stick?.rotation.set(y * 0.25, 0, -x * 0.25 - this.input.moveX * 0.12);
+    this.throttle?.rotation.set(this.input.moveY * -0.3, 0, 0);
+    this.setFov(SPACE_FOV);
+  }
+
+  private battleHud(): BattleHud | null {
+    if (!this.session) return null;
+    const { battle, view } = this.session;
+    const { wave, score, hull, maxHull, blinkCharge } = battle;
+    let arrow: number | null = null;
+    let nearest = Infinity;
+    for (const { position } of battle.enemies) {
+      const inView = view.object.localToWorld(position.clone()).applyMatrix4(this.camera.matrixWorldInverse);
+      const distance = inView.length();
+      const { x, y, z } = inView.clone().applyMatrix4(this.camera.projectionMatrix);
+      if (inView.z < 0 && z < 1 && Math.abs(x) < 0.95 && Math.abs(y) < 0.95) {
+        arrow = null;
+        break;
+      }
+      if (distance >= nearest) continue;
+      nearest = distance;
+      arrow = Math.atan2(inView.x, inView.y);
+    }
+    return {
+      wave,
+      score,
+      hull,
+      maxHull,
+      arrow,
+      enemies: battle.enemies.length,
+      hasTarget: battle.target !== null,
+      blink: blinkCharge,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -937,6 +1208,10 @@ export class WorldEngine {
     } else if (phase === 'ascent') {
       engine = 0.7;
       rate = 0.8 + 0.6 * Math.min(1, this.phaseTime / ASCENT_S);
+    } else if (phase === 'battle') {
+      const speed = this.session!.battle.velocity.length();
+      engine = 0.18 + speed / 120;
+      rate = 0.8 + speed / 60;
     }
     this.audio.setLoop('engine', engine, rate);
   }
@@ -968,6 +1243,7 @@ export class WorldEngine {
       canWarp: this.canWarp(),
       course: inSpace ? this.courseGuide() : null,
       flight: this.flight(),
+      battle: phase === 'battle' ? this.battleHud() : null,
     };
   }
 
@@ -1015,7 +1291,7 @@ export class WorldEngine {
 
   /** Trades sharpness for smoothness when frames stay slow for two seconds. */
   private adaptQuality(elapsed: number): void {
-    const isSteadyPhase = this.phase === 'surface' || this.phase === 'space';
+    const isSteadyPhase = this.phase === 'surface' || this.phase === 'space' || this.phase === 'battle';
     if (!isSteadyPhase || this.phaseTime < 2 || elapsed > 0.5) return;
     this.slowTime = elapsed > 1 / 40 ? this.slowTime + elapsed : Math.max(0, this.slowTime - elapsed * 2);
     if (this.slowTime < 2) return;
